@@ -310,12 +310,16 @@ describe("commit history and undo", () => {
     expect(line.cells.length).toBe(3);
   });
 
-  it("counts removals for shrinking commits and undone growths", () => {
+  it("counts a shrink and an undone growth but not undoing the shrink", () => {
     const store = createStore(["3.. ", " .  "]);
     drag(store, [0, 0], [0, 2]);
     expect(store.board.removalCount).toBe(0);
+    drag(store, [0, 2], [0, 1]);
+    expect(store.board.removalCount).toBe(1);
     store.board.undoLast();
     expect(store.board.removalCount).toBe(1);
+    store.board.undoLast();
+    expect(store.board.removalCount).toBe(2);
   });
 
   it("undo is strictly last-in-first-out across lines", () => {
@@ -391,6 +395,22 @@ describe("board persistence", () => {
     expect(fresh.board.lines[0].completed).toBe(true);
     expect(fresh.board.restoredFromStorage).toBe(true);
     expect(fresh.board.elapsedMs).toBeGreaterThanOrEqual(120_000);
+  });
+
+  it("rejects disconnected, diagonal and repeated cells in lines and in history", () => {
+    for (const cells of [
+      ["0:0", "0:2"],
+      ["0:0", "1:1"],
+      ["0:0", "0:0"],
+    ]) {
+      const { board } = createStore(["3.. ", " .  "]);
+      board.restoreSnapshot({
+        lines: [{ origin: "0:0", cells }],
+        history: [{ lineId: "0:0", before: cells, after: ["0:0"] }],
+      });
+      expect(board.serializeCommittedLines()).toEqual([]);
+      expect(board.canUndo).toBe(false);
+    }
   });
 
   it("drops invalid saved lines instead of failing the restore", () => {

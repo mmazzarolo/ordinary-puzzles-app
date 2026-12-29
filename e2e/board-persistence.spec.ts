@@ -172,3 +172,18 @@ test("completing a puzzle records a solve event and clears the board", async ({
   );
   expect(boardState).toBeNull();
 });
+
+test("returning from the tutorial keeps the active puzzle and its undo stack", async ({
+  page,
+}) => {
+  await startSavedBoard(page, quireId);
+  await drag(page, [0, 1, 3, 1]);
+  await page.getByTestId("button-menu").click();
+  await chooseMode(page, "tutorial");
+  await expect(page.getByTestId("screen-tutorial")).toBeVisible();
+  await page.getByTestId("button-menu").click();
+  await chooseMode(page, "continue");
+  await expect(page.getByText("quire", { exact: true })).toBeVisible();
+  await page.getByTestId("button-undo").click();
+  await expect.poll(async () => (await readBoard(page)).lines).toEqual([]);
+});

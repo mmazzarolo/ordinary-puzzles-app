@@ -24,7 +24,6 @@ import {
 // Imported from the store file directly (not the op-board barrel, which pulls
 // in components that import op-core and would close an import cycle).
 import { rootStore as boardRootStore, SavedBoardState } from "op-board/store";
-import uniq from "lodash/uniq";
 import {
   getPackRecords,
   getPackRecordScore,
@@ -149,7 +148,20 @@ class RouterStore {
   changeRoute(route: Route, puzzleMode?: PuzzleMode | "continue") {
     switch (route) {
       case "intro": {
-        if (puzzleMode !== "continue") {
+        if (puzzleMode === "continue") {
+          // A tutorial temporarily selects its own puzzle, but leaves the
+          // playable board untouched. Restore its mode before the intro.
+          const { board } = boardRootStore;
+          if (board.puzzleId && board.puzzleId !== this.root.puzzle.id) {
+            for (const mode of packModes) {
+              const index = puzzleIndexById[mode].get(board.puzzleId);
+              if (index === undefined) continue;
+              this.root.puzzle.setPuzzle(mode, index);
+              this.root.puzzle.startedRecorded = board.commitCount > 0;
+              break;
+            }
+          }
+        } else {
           this.root.puzzle.setRandomPuzzle(puzzleMode);
         }
         break;
@@ -184,6 +196,7 @@ class PuzzleStore {
   increasesScore: boolean = false;
   // Plain flag: whether the current deal was recorded as played.
   startedRecorded = false;
+  completed = false;
 
   constructor(rootStore: RootStore) {
     this.root = rootStore;
@@ -193,6 +206,7 @@ class PuzzleStore {
       mode: observable,
       index: observable,
       increasesScore: observable,
+      completed: observable,
       current: computed,
       name: computed,
       prefix: computed,
@@ -279,6 +293,7 @@ class PuzzleStore {
     // "Played" is recorded on the first committed line (onPuzzleStarted), not
     // at deal time: opening a puzzle and backing out costs nothing.
     this.startedRecorded = false;
+    this.completed = false;
     this.increasesScore =
       this.root.stats.completedPuzzles[mode]?.indexOf(id) === -1;
   }
@@ -312,22 +327,18 @@ class PuzzleStore {
 
   onPuzzleCompleted() {
     const board = boardRootStore.board;
-    // Completing implies playing, whichever path got the board solved.
-    this.root.stats.updatePlayedPuzzles(this.mode, this.id);
-    this.root.stats.updateCompletedPuzzles(this.mode, this.id);
-    if (this.mode && this.id) {
-      this.root.stats.recordSolve({
-        id: this.id,
-        mode: this.mode,
-        at: Date.now(),
-        ms: Math.round(board.elapsedMs),
-        moves: board.commitCount,
-        removals: board.removalCount,
-        resumed: board.restoredFromStorage,
-      });
-    }
-    // The solved board's snapshot is obsolete.
-    void removeObject("boardState");
+    if (this.completed || !this.mode || !this.id || this.id !== board.puzzleId)
+      return;
+    this.completed = true;
+    this.root.stats.recordSolve({
+      id: this.id,
+      mode: this.mode,
+      at: Date.now(),
+      ms: Math.round(board.elapsedMs),
+      moves: board.commitCount,
+      removals: board.removalCount,
+      resumed: board.restoredFromStorage,
+    });
   }
 
   reset() {
@@ -342,6 +353,7 @@ class PuzzleStore {
     const snapshot = saved as SavedBoardState & {
       puzzleId?: unknown;
       mode?: unknown;
+      savedAt?: unknown;
     };
     const mode = snapshot.mode;
     if (typeof snapshot.puzzleId !== "string" || typeof mode !== "string") {
@@ -349,6 +361,15 @@ class PuzzleStore {
     }
     // The tutorial has its own guided flow and is never snapshotted.
     if (!isPackMode(mode)) return;
+    // A kill between the progress write and snapshot removal can leave the
+    // last pre-solve board behind. A later replay of that puzzle is valid.
+    const lastSolve = this.root.stats.solves.at(-1);
+    if (
+      lastSolve?.id === snapshot.puzzleId &&
+      typeof snapshot.savedAt === "number" &&
+      snapshot.savedAt <= lastSolve.at
+    )
+      return;
     const index = puzzleIndexById[mode].get(snapshot.puzzleId);
     if (index === undefined) return;
     const record = playableRecords[mode][index];
@@ -359,9 +380,19 @@ class PuzzleStore {
     const board = boardRootStore.board;
     board.initialize(record.id, record.rows);
     board.restoreSnapshot(snapshot);
+    if (board.cleared) {
+      board.destroy();
+      this.reset();
+      return;
+    }
     this.startedRecorded = board.commitCount > 0;
   }
 }
+
+const moveToEnd = (ids: string[], id: string) => [
+  ...ids.filter((value) => value !== id),
+  id,
+];
 
 class StatsStore {
   root: RootStore;
@@ -399,7 +430,6 @@ class StatsStore {
       tutorialCompleted: computed,
       markTutorialCompleted: action,
       recordSolve: action,
-      updateCompletedPuzzles: action,
       updatePlayedPuzzles: action,
     });
   }
@@ -456,52 +486,44 @@ class StatsStore {
   }
 
   recordSolve(record: SolveRecord) {
+    const { mode, id } = record;
+    // Completion implies play, including solves with no prior committed edit.
+    this.playedPuzzles[mode] = moveToEnd(this.playedPuzzles[mode], id);
+    this.completedPuzzles[mode] = moveToEnd(this.completedPuzzles[mode], id);
     this.solves = appendSolveRecord(this.solves, record);
-    this.persistProgress();
+    this.persistProgress({ clearBoard: true });
   }
 
   markTutorialCompleted() {
-    this.updateCompletedPuzzles("tutorial", puzzleIds.tutorial[0]);
+    this.completedPuzzles.tutorial = moveToEnd(
+      this.completedPuzzles.tutorial,
+      puzzleIds.tutorial[0],
+    );
+    this.persistProgress();
   }
 
-  updateCompletedPuzzles(mode?: PuzzleMode, name?: string) {
-    if (mode && name) {
-      this.completedPuzzles[mode] = uniq(
-        this.completedPuzzles[mode] || [],
-      ).filter((x) => x !== name);
-      this.completedPuzzles[mode].push(name);
-      this.persistProgress();
-    }
-  }
-
-  updatePlayedPuzzles(mode?: PuzzleMode, name?: string) {
-    if (mode && name) {
-      this.playedPuzzles[mode] = uniq(this.playedPuzzles[mode] || []).filter(
-        (x) => x !== name,
-      );
-      this.playedPuzzles[mode].push(name);
-      this.persistProgress();
-    }
+  updatePlayedPuzzles(mode?: PuzzleMode, id?: string) {
+    if (!mode || !id) return;
+    this.playedPuzzles[mode] = moveToEnd(this.playedPuzzles[mode], id);
+    this.persistProgress();
   }
 
   // The current schema is written only here, on real progress updates: a pure
   // load never rewrites storage, so downgrading the app keeps legacy data.
-  persistProgress() {
-    // Writes stop entirely when the stored document is not safely rewritable
-    // by this build (newer schema version, or a failed read).
+  persistProgress({ clearBoard = false } = {}) {
     if (this.progressReadOnly) return;
-    // Fire and forget, which is what both callers have always expected. A
-    // failed write therefore loses that one update without a report.
-    void persistObject(
-      "puzzleProgress",
-      serializePuzzleProgress({
-        played: toJS(this.playedPuzzles),
-        completed: toJS(this.completedPuzzles),
-        unknownPlayed: this.unknownPlayedPuzzles,
-        unknownCompleted: this.unknownCompletedPuzzles,
-        solves: this.solves,
-      }),
-    );
+    const progress = serializePuzzleProgress({
+      played: toJS(this.playedPuzzles),
+      completed: toJS(this.completedPuzzles),
+      unknownPlayed: this.unknownPlayedPuzzles,
+      unknownCompleted: this.unknownCompletedPuzzles,
+      solves: this.solves,
+    });
+    this.root.queueSave(async () => {
+      await persistObject("puzzleProgress", progress);
+      // A failed progress write must leave the last playable snapshot intact.
+      if (clearBoard) await removeObject("boardState");
+    });
   }
 }
 
@@ -515,6 +537,15 @@ class RootStore {
     this.router = new RouterStore(this);
     this.stats = new StatsStore(this);
     this.wireBoardPersistence();
+  }
+
+  // Keep the old board's cleanup ahead of writes for the next game. Each
+  // caller captures its own snapshot before enqueuing the asynchronous write.
+  pendingWrite = Promise.resolve();
+  queueSave(write: () => Promise<void>) {
+    this.pendingWrite = this.pendingWrite.then(write).catch((error) => {
+      console.warn("Could not save puzzle progress", error);
+    });
   }
 
   // Every committed change (or undo) flushes the board snapshot, and the
@@ -532,32 +563,49 @@ class RootStore {
       },
     );
 
-    let backgroundedAt: number | undefined;
-    AppState.addEventListener("change", (state) => {
-      if (state === "active") {
-        if (backgroundedAt !== undefined) {
-          board.backgroundMs += Date.now() - backgroundedAt;
-          backgroundedAt = undefined;
-        }
-      } else if (backgroundedAt === undefined) {
-        backgroundedAt = Date.now();
-        // Flush before the OS can kill the process.
-        this.persistBoardSnapshot();
-      }
-    });
+    const foreground = observable.box(
+      AppState.currentState == null || AppState.currentState === "active",
+    );
+    AppState.addEventListener(
+      "change",
+      action((state) => {
+        foreground.set(state === "active");
+      }),
+    );
+    reaction(
+      () =>
+        foreground.get() &&
+        this.router.currentRoute === "game" &&
+        !this.puzzle.completed &&
+        board.puzzleId === this.puzzle.id
+          ? board.puzzleId
+          : undefined,
+      (playingId) => {
+        board.setPlaying(!!playingId);
+        if (!playingId) this.persistBoardSnapshot();
+      },
+    );
   }
 
   persistBoardSnapshot = () => {
     const board = boardRootStore.board;
     const mode = this.puzzle.mode;
     if (!board.isInitialized || !board.puzzleId || !mode) return;
-    if (mode === "tutorial" || board.cleared) return;
-    void persistObject("boardState", {
+    if (
+      mode === "tutorial" ||
+      board.cleared ||
+      this.puzzle.completed ||
+      board.puzzleId !== this.puzzle.id ||
+      this.stats.progressReadOnly
+    )
+      return;
+    const state = {
       puzzleId: board.puzzleId,
       mode,
       ...board.snapshot(),
       savedAt: Date.now(),
-    });
+    };
+    this.queueSave(() => persistObject("boardState", state));
   };
 
   // An arrow property, because "storesContext" below passes this method as a
@@ -567,7 +615,7 @@ class RootStore {
   };
 }
 
-const rootStore = new RootStore();
+export const rootStore = new RootStore();
 
 export const storesContext = createContext({
   initializeStore: rootStore.initializeStore,

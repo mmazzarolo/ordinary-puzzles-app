@@ -26,7 +26,17 @@ export const removeObject = async (key: StorageItemKey) => {
 
 export const rehydrateObject = async (key: StorageItemKey) => {
   const serializedItem = await AsyncStorage.getItem(key);
-  return parseStoredJson(serializedItem);
+  const parsed = parseStoredJson(serializedItem);
+  // Keep the original document available for recovery after a partial write.
+  // Missing legacy keys and bad individual legacy entries remain recoverable.
+  if (
+    key === "puzzleProgress" &&
+    serializedItem !== null &&
+    (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+  ) {
+    throw new Error("Cannot read saved puzzle progress");
+  }
+  return parsed;
 };
 
 export const persistObject = async (key: StorageItemKey, value: object) => {

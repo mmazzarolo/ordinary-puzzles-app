@@ -90,7 +90,13 @@ test("playing on an older build cannot overwrite a newer save", async ({
     completed: { small: ["e9c2882a25e2"] },
     solves: [{ id: "e9c2882a25e2", at: 123, futureData: true }],
   });
-  await seedStorage(page, { puzzleProgress: future });
+  const board = JSON.stringify({
+    puzzleId: "e9c2882a25e2",
+    mode: "small",
+    lines: [],
+    futureData: true,
+  });
+  await seedStorage(page, { puzzleProgress: future, boardState: board });
   await openHome(page);
   await expect(page.getByText("8", { exact: true })).toBeVisible();
   await chooseMode(page, "small");
@@ -98,6 +104,9 @@ test("playing on an older build cannot overwrite a newer save", async ({
   expect(
     await page.evaluate(() => localStorage.getItem("puzzleProgress")),
   ).toBe(future);
+  expect(await page.evaluate(() => localStorage.getItem("boardState"))).toBe(
+    board,
+  );
 });
 
 test("recovers from malformed and partial legacy history", async ({ page }) => {

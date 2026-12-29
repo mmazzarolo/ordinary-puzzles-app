@@ -404,11 +404,9 @@ class BoardStore {
   // Cumulative across reloads. Undo shortens history but never unplays a move.
   commitCount = 0;
   removalCount = 0;
-  sessionStartedAt = Date.now();
-  // Milliseconds carried over from a restored session, plus time spent
-  // backgrounded (subtracted from the wall clock by the elapsed getter).
-  elapsedBaseMs = 0;
-  backgroundMs = 0;
+  // The core store starts the clock only when this board is on screen.
+  private playingSince?: number;
+  private elapsedBaseMs = 0;
   restoredFromStorage = false;
 
   constructor(rootStore: RootStore) {
@@ -455,9 +453,8 @@ class BoardStore {
     this.history.replace([]);
     this.commitCount = 0;
     this.removalCount = 0;
-    this.sessionStartedAt = Date.now();
+    this.playingSince = undefined;
     this.elapsedBaseMs = 0;
-    this.backgroundMs = 0;
     this.restoredFromStorage = false;
   }
 
@@ -465,13 +462,21 @@ class BoardStore {
     return this.history.length > 0;
   }
 
-  // The foreground-active time spent on this board, across restores.
+  setPlaying(active: boolean) {
+    if (active) {
+      this.playingSince ??= Date.now();
+    } else {
+      this.elapsedBaseMs = this.elapsedMs;
+      this.playingSince = undefined;
+    }
+  }
+
   get elapsedMs() {
-    return Math.max(
-      0,
+    return (
       this.elapsedBaseMs +
-        (Date.now() - this.sessionStartedAt) -
-        this.backgroundMs,
+      (this.playingSince === undefined
+        ? 0
+        : Math.max(0, Date.now() - this.playingSince))
     );
   }
 
@@ -531,20 +536,36 @@ class BoardStore {
     if (!Array.isArray(saved.lines)) return;
     const cellsById = new Map(this.grid.flat().map((cell) => [cell.id, cell]));
     const linesById = new Map(this.lines.map((line) => [line.id, line]));
+    // A stroke can extend on either side of its origin. Storage order need
+    // not be geometric, but the cells must form one uninterrupted segment.
+    const readStroke = (originId: string, ids: unknown) => {
+      if (
+        !Array.isArray(ids) ||
+        !ids.includes(originId) ||
+        ids.length > Math.max(this.rowsCount, this.colsCount)
+      )
+        return;
+      const cells: Cell[] = [];
+      for (const id of ids) {
+        const cell = cellsById.get(id);
+        if (!cell || cells.includes(cell)) return;
+        cells.push(cell);
+      }
+      const rows = cells.map((cell) => cell.row);
+      const cols = cells.map((cell) => cell.col);
+      const height = Math.max(...rows) - Math.min(...rows);
+      const width = Math.max(...cols) - Math.min(...cols);
+      if ((height && width) || height + width + 1 !== cells.length) return;
+      return cells;
+    };
     for (const entry of saved.lines) {
       const line = linesById.get(entry?.origin);
-      if (!line || !Array.isArray(entry.cells)) continue;
-      const cells = entry.cells.map((id: unknown) =>
-        typeof id === "string" ? cellsById.get(id) : undefined,
-      );
+      if (!line || line.committedCells.length > 1) continue;
+      const cells = readStroke(line.id, entry.cells);
       if (
+        !cells ||
         cells.length < 2 ||
-        !cells.includes(line.origin) ||
-        new Set(cells).size !== cells.length ||
-        !cells.every(
-          (cell: Cell | undefined) =>
-            cell && (!cell.line || cell.line === line),
-        )
+        cells.some((cell) => cell.line && cell.line !== line)
       )
         continue;
       line.unlinkReference();
@@ -572,13 +593,12 @@ class BoardStore {
             !Array.isArray(change.after) ||
             change.after.length !== current.length ||
             !current.every((id, i) => change.after[i] === id) ||
-            !Array.isArray(change.before) ||
-            !change.before.includes(change.lineId)
+            !readStroke(change.lineId, change.before)
           )
             return false;
           current.forEach((id) => occupied.delete(id));
           for (const id of change.before) {
-            if (!cellsById.has(id) || occupied.has(id)) return false;
+            if (occupied.has(id)) return false;
             occupied.add(id);
           }
           positions.set(change.lineId, change.before);
@@ -592,7 +612,7 @@ class BoardStore {
     );
     this.removalCount = readCount(saved.removalCount);
     this.elapsedBaseMs = readCount(saved.elapsedMs);
-    this.sessionStartedAt = Date.now();
+    this.playingSince = undefined;
     this.restoredFromStorage = true;
   }
 
@@ -603,6 +623,7 @@ class BoardStore {
   }
 
   destroy() {
+    this.setPlaying(false);
     this.puzzleId = undefined;
     this.grid.replace([]);
     this.lines.replace([]);
