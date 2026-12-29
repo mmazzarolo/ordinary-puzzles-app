@@ -334,16 +334,24 @@ class Line {
   }
 
   commit() {
+    const before = this.committedCells.map((cell) => cell.id);
     this.committedCells.replace(this.cells.slice());
     this.pendingCells.clear();
     this.stale = false;
+    this.origin.root.board.recordChange(
+      this.id,
+      before,
+      this.committedCells.map((cell) => cell.id),
+    );
   }
 
   reset() {
+    const before = this.committedCells.map((cell) => cell.id);
     this.unlinkReference();
     this.committedCells.replace([this.origin]);
     this.pendingCells.clear();
     this.linkReference();
+    this.origin.root.board.recordChange(this.id, before, [this.origin.id]);
   }
 
   isEdge(cell: Cell) {
@@ -355,12 +363,51 @@ class Line {
   }
 }
 
+// One semantic board change: a line's committed cells went from `before` to
+// `after`. The history of these changes powers undo, the persisted board
+// snapshot, and the per-solve counters.
+export interface CommittedChange {
+  lineId: string;
+  before: string[];
+  after: string[];
+}
+
+// The shape persisted to storage so an in-progress board survives the process.
+export interface SavedBoardLine {
+  origin: string;
+  cells: string[];
+}
+
+// Older snapshots only stored lines and elapsed time. All fields come from
+// device storage, so a bad undo stack must not make a valid board unusable.
+export interface SavedBoardState {
+  lines?: unknown;
+  history?: unknown;
+  commitCount?: unknown;
+  removalCount?: unknown;
+  elapsedMs?: unknown;
+}
+
+const readCount = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : 0;
+
 class BoardStore {
   root: RootStore;
 
   puzzleId?: string = undefined;
   grid = observable<Cell[]>([]);
   lines = observable<Line>([]);
+  history = observable<CommittedChange>([]);
+
+  // Cumulative across reloads. Undo shortens history but never unplays a move.
+  commitCount = 0;
+  removalCount = 0;
+  // The core store starts the clock only when this board is on screen.
+  private playingSince?: number;
+  private elapsedBaseMs = 0;
+  restoredFromStorage = false;
 
   constructor(rootStore: RootStore) {
     this.root = rootStore;
@@ -369,13 +416,18 @@ class BoardStore {
       puzzleId: observable,
       grid: observable,
       lines: observable,
+      history: observable,
       initialize: action,
       reset: action,
       destroy: action,
+      recordChange: action,
+      undoLast: action,
+      restoreSnapshot: action,
       isInitialized: computed,
       rowsCount: computed,
       colsCount: computed,
       cleared: computed,
+      canUndo: computed,
       fillLine: action,
     });
   }
@@ -398,6 +450,170 @@ class BoardStore {
     this.grid.replace(grid);
     this.lines.replace(lines);
     this.puzzleId = puzzleId;
+    this.history.replace([]);
+    this.commitCount = 0;
+    this.removalCount = 0;
+    this.playingSince = undefined;
+    this.elapsedBaseMs = 0;
+    this.restoredFromStorage = false;
+  }
+
+  get canUndo() {
+    return this.history.length > 0;
+  }
+
+  setPlaying(active: boolean) {
+    if (active) {
+      this.playingSince ??= Date.now();
+    } else {
+      this.elapsedBaseMs = this.elapsedMs;
+      this.playingSince = undefined;
+    }
+  }
+
+  get elapsedMs() {
+    return (
+      this.elapsedBaseMs +
+      (this.playingSince === undefined
+        ? 0
+        : Math.max(0, Date.now() - this.playingSince))
+    );
+  }
+
+  recordChange(lineId: string, before: string[], after: string[]) {
+    if (
+      before.length === after.length &&
+      before.every((id, index) => id === after[index])
+    ) {
+      return;
+    }
+    this.history.push({ lineId, before, after });
+    this.commitCount++;
+    if (after.length < before.length) this.removalCount++;
+  }
+
+  // Reverts the most recent committed change. Cells that another line claimed
+  // after the original change stay with that line; the origin always returns.
+  undoLast() {
+    const change = this.history.pop();
+    if (!change) return;
+    const line = this.lines.find((candidate) => candidate.id === change.lineId);
+    if (!line) return;
+    // Undoing a growth takes committed cells off the board; undoing a
+    // clear/shrink puts them back and is not a removal.
+    if (change.after.length > change.before.length) this.removalCount++;
+    line.unlinkReference();
+    const restored = change.before
+      .map((id) => this.atId(id))
+      .filter((cell) => !cell.line || cell.line.equals(line));
+    line.committedCells.replace(restored.length > 0 ? restored : [line.origin]);
+    line.pendingCells.clear();
+    line.stale = false;
+    line.linkReference();
+  }
+
+  // The committed lines beyond their origins, for persistence.
+  serializeCommittedLines(): SavedBoardLine[] {
+    return this.lines
+      .filter((line) => line.committedCells.length > 1)
+      .map((line) => ({
+        origin: line.origin.id,
+        cells: line.committedCells.map((cell) => cell.id),
+      }));
+  }
+
+  snapshot() {
+    return {
+      lines: this.serializeCommittedLines(),
+      history: this.history.slice(),
+      commitCount: this.commitCount,
+      removalCount: this.removalCount,
+      elapsedMs: Math.round(this.elapsedMs),
+    };
+  }
+
+  restoreSnapshot(saved: SavedBoardState) {
+    if (!Array.isArray(saved.lines)) return;
+    const cellsById = new Map(this.grid.flat().map((cell) => [cell.id, cell]));
+    const linesById = new Map(this.lines.map((line) => [line.id, line]));
+    // A stroke can extend on either side of its origin. Storage order need
+    // not be geometric, but the cells must form one uninterrupted segment.
+    const readStroke = (originId: string, ids: unknown) => {
+      if (
+        !Array.isArray(ids) ||
+        !ids.includes(originId) ||
+        ids.length > Math.max(this.rowsCount, this.colsCount)
+      )
+        return;
+      const cells: Cell[] = [];
+      for (const id of ids) {
+        const cell = cellsById.get(id);
+        if (!cell || cells.includes(cell)) return;
+        cells.push(cell);
+      }
+      const rows = cells.map((cell) => cell.row);
+      const cols = cells.map((cell) => cell.col);
+      const height = Math.max(...rows) - Math.min(...rows);
+      const width = Math.max(...cols) - Math.min(...cols);
+      if ((height && width) || height + width + 1 !== cells.length) return;
+      return cells;
+    };
+    for (const entry of saved.lines) {
+      const line = linesById.get(entry?.origin);
+      if (!line || line.committedCells.length > 1) continue;
+      const cells = readStroke(line.id, entry.cells);
+      if (
+        !cells ||
+        cells.length < 2 ||
+        cells.some((cell) => cell.line && cell.line !== line)
+      )
+        continue;
+      line.unlinkReference();
+      line.committedCells.replace(cells);
+      line.linkReference();
+    }
+
+    // Check each undo against a copy of the current positions, newest first.
+    // Never hand untrusted cell ids or a mismatched stack to undoLast().
+    if (Array.isArray(saved.history)) {
+      const positions = new Map(
+        this.lines.map((line) => [
+          line.id,
+          line.committedCells.map((cell) => cell.id),
+        ]),
+      );
+      const occupied = new Set([...positions.values()].flat());
+      const valid = saved.history
+        .slice()
+        .reverse()
+        .every((change) => {
+          const current = positions.get(change?.lineId);
+          if (
+            !current ||
+            !Array.isArray(change.after) ||
+            change.after.length !== current.length ||
+            !current.every((id, i) => change.after[i] === id) ||
+            !readStroke(change.lineId, change.before)
+          )
+            return false;
+          current.forEach((id) => occupied.delete(id));
+          for (const id of change.before) {
+            if (occupied.has(id)) return false;
+            occupied.add(id);
+          }
+          positions.set(change.lineId, change.before);
+          return true;
+        });
+      if (valid) this.history.replace(saved.history);
+    }
+    this.commitCount = Math.max(
+      this.history.length,
+      readCount(saved.commitCount),
+    );
+    this.removalCount = readCount(saved.removalCount);
+    this.elapsedBaseMs = readCount(saved.elapsedMs);
+    this.playingSince = undefined;
+    this.restoredFromStorage = true;
   }
 
   reset() {
@@ -407,6 +623,7 @@ class BoardStore {
   }
 
   destroy() {
+    this.setPlaying(false);
     this.puzzleId = undefined;
     this.grid.replace([]);
     this.lines.replace([]);
@@ -660,6 +877,10 @@ class InteractionsStore {
     this.hoveredCell = cell;
 
     this.root.board.fillLine(this.draggedLine, this.draggedLine.origin, cell);
+    // A solve takes effect as soon as the pointer reaches the last cell.
+    // Commit inside this action, before the cleared reactions record the
+    // solve and disable input (which consumes the eventual pointer-up).
+    if (this.root.board.cleared) this.draggedLine.commit();
   }
 
   onCellLeave(cell: Cell) {

@@ -15,15 +15,18 @@ try {
   const consoleErrors = [];
   const failedRequests = [];
   window.on("pageerror", (error) => pageErrors.push(error.message));
+  // firstWindow() can arrive after the initial analytics request has started.
+  // Let that navigation finish before checking the reload with the stub active.
+  await window.route("https://stats.ordinarypuzzles.com/**", (route) =>
+    route.fulfill({ body: "", contentType: "application/javascript" }),
+  );
+  await window.waitForURL(/^file:/, { waitUntil: "load" });
   window.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
   window.on("requestfailed", (request) => {
     failedRequests.push(`${request.failure()?.errorText}: ${request.url()}`);
   });
-  await window.route("https://stats.ordinarypuzzles.com/**", (route) =>
-    route.fulfill({ body: "", contentType: "application/javascript" }),
-  );
 
   try {
     await window.reload({ waitUntil: "domcontentloaded" });

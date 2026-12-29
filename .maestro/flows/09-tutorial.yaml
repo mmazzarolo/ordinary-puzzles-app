@@ -17,6 +17,11 @@ tags:
     timeout: 120000
 - assertVisible:
     id: "screen-message"
+# The title appears before the menu finishes sliding up. Resolve the tap
+# target after the button settles so its center is still inside the button.
+- assertVisible:
+    id: "button-menu"
+- waitForAnimationToEnd
 - tapOn:
     id: "button-menu"
 - runFlow: ../subflows/assert-home.yaml

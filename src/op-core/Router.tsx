@@ -7,7 +7,15 @@ import { Tutorial } from "op-tutorial/Tutorial";
 import { Message } from "op-message/Message";
 import { Success } from "op-success/Success";
 import { Stats } from "op-stats/Stats";
+import {
+  RootStore as BoardStore,
+  storesContext as BoardContext,
+} from "op-board/store";
 import { useCoreStores } from "./store";
+
+// Each lesson initializes and destroys a board. Keep the player's active
+// puzzle (including pending undo history) outside that lifecycle.
+const tutorialBoard = new BoardStore();
 
 export const Router: FC = observer(function () {
   const { puzzle, router } = useCoreStores();
@@ -25,7 +33,11 @@ export const Router: FC = observer(function () {
     if (puzzle.type === "message") {
       return <Message />;
     } else {
-      return <Tutorial key={puzzle.id} />;
+      return (
+        <BoardContext.Provider value={tutorialBoard}>
+          <Tutorial key={puzzle.id} />
+        </BoardContext.Provider>
+      );
     }
   } else {
     // The checks above are exhaustive, so TypeScript narrows the route to

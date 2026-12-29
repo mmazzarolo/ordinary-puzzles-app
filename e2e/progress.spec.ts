@@ -67,7 +67,7 @@ test("deals a fresh puzzle on top of migrated legacy history", async ({
   const progress = await page.evaluate(() =>
     JSON.parse(window.localStorage.getItem("puzzleProgress") ?? "null"),
   );
-  expect(progress.version).toBe(3);
+  expect(progress.version).toBe(4);
   // The migrated history (content ids of quire and placket) stays intact, and
   // the dealt puzzle is a new third entry chosen by the difficulty bands.
   expect(progress.played.small.slice(0, 2)).toEqual([
@@ -79,6 +79,34 @@ test("deals a fresh puzzle on top of migrated legacy history", async ({
     "e9c2882a25e2",
     progress.played.small[2],
   ]);
+});
+
+test("playing on an older build cannot overwrite a newer save", async ({
+  page,
+}) => {
+  const future = JSON.stringify({
+    version: 5,
+    played: { small: ["e9c2882a25e2"] },
+    completed: { small: ["e9c2882a25e2"] },
+    solves: [{ id: "e9c2882a25e2", at: 123, futureData: true }],
+  });
+  const board = JSON.stringify({
+    puzzleId: "e9c2882a25e2",
+    mode: "small",
+    lines: [],
+    futureData: true,
+  });
+  await seedStorage(page, { puzzleProgress: future, boardState: board });
+  await openHome(page);
+  await expect(page.getByText("8", { exact: true })).toBeVisible();
+  await chooseMode(page, "small");
+  await expect(page.getByTestId("screen-success")).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("puzzleProgress")),
+  ).toBe(future);
+  expect(await page.evaluate(() => localStorage.getItem("boardState"))).toBe(
+    board,
+  );
 });
 
 test("recovers from malformed and partial legacy history", async ({ page }) => {

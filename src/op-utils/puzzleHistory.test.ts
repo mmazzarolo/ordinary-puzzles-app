@@ -112,11 +112,10 @@ describe("puzzle progress resolution", () => {
     expect(result.readOnly).toBe(false);
   });
 
-  it("reads a version-2 document and stays writable", () => {
-    // Version 2 has the same shape as 3; the bump only protects downgrades.
+  it.each([2, 3])("reads version %i and stays writable", (version) => {
     const result = resolvePuzzleProgress({
       stored: {
-        version: 2,
+        version,
         played: { small: ["alpha"] },
         completed: { small: ["alpha"] },
       },
@@ -126,6 +125,38 @@ describe("puzzle progress resolution", () => {
     });
     expect(result.played.small).toEqual(["alpha"]);
     expect(result.readOnly).toBe(false);
+  });
+
+  it("upgrades existing v3 solves so a rollback to the v3 writer is read-only", () => {
+    const solve = {
+      id: "eta",
+      mode: "extraordinary",
+      at: 123,
+      ms: 2000,
+      moves: 7,
+      removals: 1,
+      resumed: true,
+    };
+    const stored = {
+      version: 3,
+      played: { extraordinary: ["eta"] },
+      completed: { extraordinary: ["eta"] },
+      solves: [solve],
+    };
+    const load = (value: unknown) =>
+      resolvePuzzleProgress({
+        stored: value,
+        puzzleIds,
+        legacyPlayed: undefined,
+        legacyCompleted: undefined,
+      });
+    const upgraded = serializePuzzleProgress(load(stored));
+    // The v3 writer drops solves on every write. It refuses to write versions > 3.
+    expect(upgraded.version).toBeGreaterThan(3);
+    const restored = load(upgraded);
+    expect(restored.readOnly).toBe(false);
+    expect(restored.completed.extraordinary).toEqual(["eta"]);
+    expect(restored.solves).toEqual([solve]);
   });
 
   it("reads a newer-version document best-effort and blocks writes", () => {
@@ -199,6 +230,7 @@ describe("puzzle progress resolution", () => {
         completed: createEmptyPuzzleHistory(),
         unknownPlayed: createEmptyPuzzleHistory(),
         unknownCompleted: createEmptyPuzzleHistory(),
+        solves: [],
       }).version,
     ).toBe(puzzleProgressVersion);
   });
