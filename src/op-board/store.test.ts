@@ -167,6 +167,17 @@ describe("line dragging", () => {
 });
 
 describe("puzzle completion", () => {
+  it("commits the solving drag exactly once before input is disabled", () => {
+    const { board, interactions } = createStore(["3.."]);
+    interactions.onCellTouch(board.at(0, 0));
+    interactions.onCellEnter(board.at(0, 2));
+    expect(board.cleared).toBe(true);
+    expect(board.commitCount).toBe(1);
+    expect(board.lines[0].pendingCells).toHaveLength(0);
+    interactions.onCellTouchEnd(board.at(0, 2));
+    expect(board.commitCount).toBe(1);
+  });
+
   it("is not cleared while a line is incomplete", () => {
     const store = createStore(["2."]);
     expect(store.board.cleared).toBe(false);
@@ -261,10 +272,6 @@ describe("pointer coordinate mapping", () => {
 });
 
 describe("commit history and undo", () => {
-  // These boards keep an uncoverable dot, so completing a line never clears
-  // the whole board: a clearing drag never commits (the cleared autorun
-  // disables interactions before the commit), which is fine in play but
-  // would make these tests vacuous.
   it("records committed changes with before and after states", () => {
     const store = createStore(["3.. ", " .  "]);
     drag(store, [0, 0], [0, 2]);
@@ -328,6 +335,45 @@ describe("commit history and undo", () => {
 });
 
 describe("board persistence", () => {
+  it("restores the full rewind order and counts even after an undo", () => {
+    const rows = ["2.2.", " .  "];
+    const store = createStore(rows);
+    drag(store, [0, 0], [0, 1]);
+    tap(store, [0, 0]);
+    drag(store, [0, 2], [0, 1]);
+    store.board.undoLast();
+
+    // Both lines are now at their origins. The empty board still has history.
+    const fresh = createStore(rows);
+    fresh.board.restoreSnapshot(
+      JSON.parse(JSON.stringify(store.board.snapshot())),
+    );
+    expect(fresh.board.commitCount).toBe(3);
+    expect(fresh.board.removalCount).toBe(2);
+    fresh.board.undoLast();
+    expect(fresh.board.at(0, 1).line).toBe(fresh.board.lines[0]);
+    fresh.board.undoLast();
+    expect(fresh.board.at(0, 1).filled).toBe(false);
+    expect(fresh.board.canUndo).toBe(false);
+    expect(fresh.board.removalCount).toBe(3);
+  });
+
+  it("keeps the board usable when saved undo data is invalid", () => {
+    const { board } = createStore(["3.. ", " .  "]);
+    board.restoreSnapshot({
+      lines: [{ origin: "0:0", cells: ["0:0", "0:1"] }],
+      history: [
+        { lineId: "0:0", before: ["0:0", "9:9"], after: ["0:0", "0:1"] },
+      ],
+      commitCount: -1,
+      removalCount: "bad",
+    });
+    expect(board.at(0, 1).filled).toBe(true);
+    expect(board.canUndo).toBe(false);
+    expect(board.commitCount).toBe(0);
+    expect(board.removalCount).toBe(0);
+  });
+
   it("serializes committed lines and restores them into a fresh board", () => {
     const store = createStore(["3.. ", "2. ."]);
     drag(store, [0, 0], [0, 2]);
@@ -339,7 +385,7 @@ describe("board persistence", () => {
     ]);
 
     const fresh = createStore(["3.. ", "2. ."]);
-    fresh.board.restoreCommittedLines(saved, 120_000);
+    fresh.board.restoreSnapshot({ lines: saved, elapsedMs: 120_000 });
     expect(fresh.board.at(0, 2).filled).toBe(true);
     expect(fresh.board.at(1, 1).filled).toBe(true);
     expect(fresh.board.lines[0].completed).toBe(true);
@@ -349,13 +395,13 @@ describe("board persistence", () => {
 
   it("drops invalid saved lines instead of failing the restore", () => {
     const fresh = createStore(["3.. ", " .  "]);
-    fresh.board.restoreCommittedLines(
-      [
+    fresh.board.restoreSnapshot({
+      lines: [
         { origin: "9:9", cells: ["9:9"] },
         { origin: "0:0", cells: ["0:0", "0:1"] },
       ],
-      0,
-    );
+      elapsedMs: 0,
+    });
     expect(fresh.board.at(0, 1).filled).toBe(true);
   });
 });

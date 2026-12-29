@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { chooseMode, expect, openHome, seedStorage, test } from "./fixtures";
 
 // Content id of "quire", the first small catalog puzzle (6x9). Deterministic
@@ -22,57 +23,99 @@ test("a saved board survives the process and continues", async ({ page }) => {
 
   await openHome(page);
   // The restored board is the reason continue exists at all on a cold start.
-  await chooseMode(page, "continue" as never);
+  await chooseMode(page, "continue");
   await expect(page.getByText("quire", { exact: true })).toBeVisible();
 });
 
-test("a committed line is persisted and restored after a reload", async ({
+// Write only once. An init script would reset storage on every navigation.
+async function startSavedBoard(page: Page, puzzleId: string) {
+  await openHome(page);
+  await page.evaluate((id) => {
+    localStorage.setItem("__ordinaryPuzzlesE2EDisableAutoSolve", "1");
+    localStorage.setItem(
+      "boardState",
+      JSON.stringify({
+        puzzleId: id,
+        mode: "small",
+        lines: [],
+        elapsedMs: 60_000,
+        savedAt: 1,
+      }),
+    );
+  }, puzzleId);
+  await resume(page);
+}
+
+async function resume(page: Page) {
+  await openHome(page);
+  await chooseMode(page, "continue");
+  await expect(page.getByTestId("puzzle-board")).toBeVisible();
+}
+
+const readBoard = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("boardState") ?? "null"));
+
+// Both fixtures are 6 columns by 9 rows. Use actual pointer events so that
+// completion and pointer-up run in the same order as in a real solve.
+async function drag(page: Page, [row, col, endRow, endCol]: number[]) {
+  const box = (await page.getByTestId("puzzle-board").boundingBox())!;
+  const x = (c: number) => box.x + box.width * ((c + 0.5) / 6);
+  const y = (r: number) => box.y + box.height * ((r + 0.5) / 9);
+  await page.mouse.move(x(col), y(row));
+  await page.mouse.down();
+  await page.mouse.move(x(endCol), y(endRow), { steps: 12 });
+  await page.mouse.up();
+}
+
+test("undo reaches moves made before a reload and persists the rewind", async ({
   page,
 }) => {
-  // Seed with a one-time write, not seedStorage: its init script re-runs on
-  // every navigation and would stomp the app's own writes after the reload.
-  await openHome(page);
-  await page.evaluate((board) => {
-    window.localStorage.setItem("__ordinaryPuzzlesE2EDisableAutoSolve", "1");
-    window.localStorage.setItem("boardState", board);
-  }, JSON.stringify(savedBoard));
-
-  await openHome(page);
-  await chooseMode(page, "continue" as never);
-  await expect(page.getByText("quire", { exact: true })).toBeVisible();
-
-  // Drag the "2" at (0,4) one cell left, over the dot at (0,3).
-  const board = page.getByTestId("puzzle-board");
-  await expect(board).toBeVisible();
-  const box = await board.boundingBox();
-  expect(box).not.toBeNull();
-  const rowY = box!.y + box!.height * (0.5 / 9);
-  await page.mouse.move(box!.x + box!.width * (4.5 / 6), rowY);
-  await page.mouse.down();
-  await page.mouse.move(box!.x + box!.width * (3.5 / 6), rowY, { steps: 8 });
-  await page.mouse.up();
-
-  // The commit flushes the snapshot: two lines are now stored.
+  await startSavedBoard(page, quireId);
+  await drag(page, [0, 1, 3, 1]);
+  await drag(page, [0, 4, 0, 3]);
+  const saved = await readBoard(page);
+  expect(saved.lines).toHaveLength(2);
+  expect(saved.elapsedMs).toBeGreaterThanOrEqual(60_000);
+  await resume(page);
+  await page.getByTestId("button-undo").click();
   await expect
-    .poll(async () => {
-      const stored = await page.evaluate(() =>
-        window.localStorage.getItem("boardState"),
-      );
-      return stored ? JSON.parse(stored).lines.length : 0;
-    })
-    .toBe(2);
-
-  // A full reload restores both lines and the elapsed time base.
-  await page.reload();
-  await openHome(page);
-  await chooseMode(page, "continue" as never);
-  await expect(page.getByText("quire", { exact: true })).toBeVisible();
-  const restored = await page.evaluate(() =>
-    JSON.parse(window.localStorage.getItem("boardState") ?? "null"),
-  );
-  expect(restored.lines).toHaveLength(2);
-  expect(restored.savedAt).toBeGreaterThan(1);
+    .poll(async () => (await readBoard(page)).lines)
+    .toEqual(savedBoard.lines);
+  await resume(page);
+  await page.getByTestId("button-undo").click();
+  await expect.poll(async () => (await readBoard(page)).lines).toEqual([]);
 });
+
+for (const reload of [false, true]) {
+  const scenario = reload ? "across a reload" : "in one session";
+  test(`counts all seven moves including the solving drag ${scenario}`, async ({
+    page,
+  }) => {
+    const id = "411964e59a8e"; // vivid trace
+    await startSavedBoard(page, id);
+    const moves = [
+      [2, 1, 4, 1],
+      [2, 3, 5, 3],
+      [2, 5, 5, 5],
+      [3, 0, 1, 0],
+      [5, 1, 7, 1],
+      [5, 2, 2, 2],
+      [6, 5, 6, 4],
+    ];
+    for (const [index, move] of moves.entries()) {
+      if (reload && index === 3) await resume(page);
+      await drag(page, move);
+    }
+    await expect(page.getByTestId("screen-success")).toBeVisible();
+    const progress = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("puzzleProgress") ?? "null"),
+    );
+    expect(progress.solves).toEqual([
+      expect.objectContaining({ id, moves: 7, removals: 0 }),
+    ]);
+    expect(await readBoard(page)).toBeNull();
+  });
+}
 
 test("undo reverts a restored-and-committed line and persists it", async ({
   page,
@@ -83,15 +126,9 @@ test("undo reverts a restored-and-committed line and persists it", async ({
   });
 
   await openHome(page);
-  await chooseMode(page, "continue" as never);
-  const board = page.getByTestId("puzzle-board");
-  await expect(board).toBeVisible();
-  const box = await board.boundingBox();
-  const rowY = box!.y + box!.height * (0.5 / 9);
-  await page.mouse.move(box!.x + box!.width * (4.5 / 6), rowY);
-  await page.mouse.down();
-  await page.mouse.move(box!.x + box!.width * (3.5 / 6), rowY, { steps: 8 });
-  await page.mouse.up();
+  await chooseMode(page, "continue");
+  await expect(page.getByTestId("puzzle-board")).toBeVisible();
+  await drag(page, [0, 4, 0, 3]);
 
   await page.getByText("undo", { exact: true }).click();
 

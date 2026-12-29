@@ -14,12 +14,10 @@ export type PuzzleHistoryMode = (typeof puzzleModes)[number];
 export type PuzzleHistory = Record<PuzzleHistoryMode, string[]>;
 export type PuzzleIds = Record<PuzzleHistoryMode, string[]>;
 
-// Version 3 has the identical shape to version 2; the bump exists because
-// version 3 documents can carry an "extraordinary" history that version-2
-// builds do not know. Those builds treat a higher version as read-only, so a
-// downgrade can no longer truncate the new tier's progress on its next write.
-export const puzzleProgressVersion = 3;
-const readableVersions = new Set([2, puzzleProgressVersion]);
+// v3 added extraordinary. v4 adds solve records. A v3 writer only preserves
+// played/completed, so it must see a newer version and go read-only.
+export const puzzleProgressVersion = 4;
+const readableVersions = new Set([2, 3, puzzleProgressVersion]);
 
 // One completed solve, appended at completion time. This is the raw history
 // future statistics read; events can never be backfilled, so they are recorded

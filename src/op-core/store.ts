@@ -23,7 +23,7 @@ import {
 } from "op-utils";
 // Imported from the store file directly (not the op-board barrel, which pulls
 // in components that import op-core and would close an import cycle).
-import { rootStore as boardRootStore, SavedBoardLine } from "op-board/store";
+import { rootStore as boardRootStore, SavedBoardState } from "op-board/store";
 import uniq from "lodash/uniq";
 import {
   getPackRecords,
@@ -339,32 +339,27 @@ class PuzzleStore {
   // survives a process death. Invalid snapshots are ignored silently.
   restoreSavedBoard(saved: unknown) {
     if (!saved || typeof saved !== "object") return;
-    const snapshot = saved as {
+    const snapshot = saved as SavedBoardState & {
       puzzleId?: unknown;
       mode?: unknown;
-      lines?: unknown;
-      elapsedMs?: unknown;
     };
     const mode = snapshot.mode;
     if (typeof snapshot.puzzleId !== "string" || typeof mode !== "string") {
       return;
     }
     // The tutorial has its own guided flow and is never snapshotted.
-    if (mode === "tutorial" || !(mode in playableRecords)) return;
-    const typedMode = mode as PuzzleMode;
-    const index = puzzleIndexById[typedMode].get(snapshot.puzzleId);
+    if (!isPackMode(mode)) return;
+    const index = puzzleIndexById[mode].get(snapshot.puzzleId);
     if (index === undefined) return;
-    const record = playableRecords[typedMode][index];
+    const record = playableRecords[mode][index];
     if (!record.rows || record.retired || !Array.isArray(snapshot.lines)) {
       return;
     }
-    this.setPuzzle(typedMode, index);
+    this.setPuzzle(mode, index);
     const board = boardRootStore.board;
     board.initialize(record.id, record.rows);
-    board.restoreCommittedLines(
-      snapshot.lines as SavedBoardLine[],
-      typeof snapshot.elapsedMs === "number" ? snapshot.elapsedMs : 0,
-    );
+    board.restoreSnapshot(snapshot);
+    this.startedRecorded = board.commitCount > 0;
   }
 }
 
@@ -527,8 +522,11 @@ class RootStore {
   wireBoardPersistence() {
     const board = boardRootStore.board;
     reaction(
-      () => board.history.length,
-      () => {
+      () => [board.puzzleId, board.history.length] as const,
+      ([id], [previousId]) => {
+        // Loading a snapshot is not a new edit. The completion handler owns
+        // the final write and removes the saved board.
+        if (!id || id !== previousId || board.cleared) return;
         if (board.commitCount > 0) this.puzzle.onPuzzleStarted();
         this.persistBoardSnapshot();
       },
@@ -553,12 +551,11 @@ class RootStore {
     const board = boardRootStore.board;
     const mode = this.puzzle.mode;
     if (!board.isInitialized || !board.puzzleId || !mode) return;
-    if (mode === "tutorial") return;
+    if (mode === "tutorial" || board.cleared) return;
     void persistObject("boardState", {
       puzzleId: board.puzzleId,
       mode,
-      lines: board.serializeCommittedLines(),
-      elapsedMs: Math.round(board.elapsedMs),
+      ...board.snapshot(),
       savedAt: Date.now(),
     });
   };

@@ -378,6 +378,21 @@ export interface SavedBoardLine {
   cells: string[];
 }
 
+// Older snapshots only stored lines and elapsed time. All fields come from
+// device storage, so a bad undo stack must not make a valid board unusable.
+export interface SavedBoardState {
+  lines?: unknown;
+  history?: unknown;
+  commitCount?: unknown;
+  removalCount?: unknown;
+  elapsedMs?: unknown;
+}
+
+const readCount = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : 0;
+
 class BoardStore {
   root: RootStore;
 
@@ -386,7 +401,7 @@ class BoardStore {
   lines = observable<Line>([]);
   history = observable<CommittedChange>([]);
 
-  // Per-session solve metadata (plain fields: read once at completion).
+  // Cumulative across reloads. Undo shortens history but never unplays a move.
   commitCount = 0;
   removalCount = 0;
   sessionStartedAt = Date.now();
@@ -409,7 +424,7 @@ class BoardStore {
       destroy: action,
       recordChange: action,
       undoLast: action,
-      restoreCommittedLines: action,
+      restoreSnapshot: action,
       isInitialized: computed,
       rowsCount: computed,
       colsCount: computed,
@@ -502,30 +517,81 @@ class BoardStore {
       }));
   }
 
-  // Applies a persisted snapshot onto a freshly initialized board. Invalid or
-  // conflicting entries are dropped silently: a partially restored board is
-  // strictly better than none.
-  restoreCommittedLines(savedLines: SavedBoardLine[], elapsedMs: number) {
-    savedLines.forEach((saved) => {
-      const line = this.lines.find(
-        (candidate) => candidate.id === saved.origin,
+  snapshot() {
+    return {
+      lines: this.serializeCommittedLines(),
+      history: this.history.slice(),
+      commitCount: this.commitCount,
+      removalCount: this.removalCount,
+      elapsedMs: Math.round(this.elapsedMs),
+    };
+  }
+
+  restoreSnapshot(saved: SavedBoardState) {
+    if (!Array.isArray(saved.lines)) return;
+    const cellsById = new Map(this.grid.flat().map((cell) => [cell.id, cell]));
+    const linesById = new Map(this.lines.map((line) => [line.id, line]));
+    for (const entry of saved.lines) {
+      const line = linesById.get(entry?.origin);
+      if (!line || !Array.isArray(entry.cells)) continue;
+      const cells = entry.cells.map((id: unknown) =>
+        typeof id === "string" ? cellsById.get(id) : undefined,
       );
-      if (!line) return;
-      const cells = saved.cells
-        .map((id) => {
-          const [row, col] = id.split(":").map(Number);
-          return this.grid[row]?.[col];
-        })
-        .filter(
-          (cell): cell is Cell =>
-            !!cell && (!cell.line || cell.line.equals(line) === true),
-        );
-      if (cells.length < 2) return;
+      if (
+        cells.length < 2 ||
+        !cells.includes(line.origin) ||
+        new Set(cells).size !== cells.length ||
+        !cells.every(
+          (cell: Cell | undefined) =>
+            cell && (!cell.line || cell.line === line),
+        )
+      )
+        continue;
       line.unlinkReference();
       line.committedCells.replace(cells);
       line.linkReference();
-    });
-    this.elapsedBaseMs = elapsedMs;
+    }
+
+    // Check each undo against a copy of the current positions, newest first.
+    // Never hand untrusted cell ids or a mismatched stack to undoLast().
+    if (Array.isArray(saved.history)) {
+      const positions = new Map(
+        this.lines.map((line) => [
+          line.id,
+          line.committedCells.map((cell) => cell.id),
+        ]),
+      );
+      const occupied = new Set([...positions.values()].flat());
+      const valid = saved.history
+        .slice()
+        .reverse()
+        .every((change) => {
+          const current = positions.get(change?.lineId);
+          if (
+            !current ||
+            !Array.isArray(change.after) ||
+            change.after.length !== current.length ||
+            !current.every((id, i) => change.after[i] === id) ||
+            !Array.isArray(change.before) ||
+            !change.before.includes(change.lineId)
+          )
+            return false;
+          current.forEach((id) => occupied.delete(id));
+          for (const id of change.before) {
+            if (!cellsById.has(id) || occupied.has(id)) return false;
+            occupied.add(id);
+          }
+          positions.set(change.lineId, change.before);
+          return true;
+        });
+      if (valid) this.history.replace(saved.history);
+    }
+    this.commitCount = Math.max(
+      this.history.length,
+      readCount(saved.commitCount),
+    );
+    this.removalCount = readCount(saved.removalCount);
+    this.elapsedBaseMs = readCount(saved.elapsedMs);
     this.sessionStartedAt = Date.now();
     this.restoredFromStorage = true;
   }
@@ -790,6 +856,10 @@ class InteractionsStore {
     this.hoveredCell = cell;
 
     this.root.board.fillLine(this.draggedLine, this.draggedLine.origin, cell);
+    // A solve takes effect as soon as the pointer reaches the last cell.
+    // Commit inside this action, before the cleared reactions record the
+    // solve and disable input (which consumes the eventual pointer-up).
+    if (this.root.board.cleared) this.draggedLine.commit();
   }
 
   onCellLeave(cell: Cell) {
