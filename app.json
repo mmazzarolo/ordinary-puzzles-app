@@ -2,14 +2,14 @@
   "expo": {
     "name": "Ordinary Puzzles",
     "slug": "ordinary-puzzles",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ordinarypuzzles",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.mmazzarolo.ordinarypuzzles",
-      "buildNumber": "15",
+      "buildNumber": "16",
       "supportsTablet": true,
       "requireFullScreen": true,
       "infoPlist": {

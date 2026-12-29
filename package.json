@@ -1,6 +1,6 @@
 {
   "name": "ordinary-puzzles",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Minimalistic puzzle game inspired by Picross and Sudoku.",
   "author": "Mazzarolo Matteo",
