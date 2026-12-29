@@ -49,7 +49,11 @@ async function startSavedBoard(page: Page, puzzleId: string) {
 async function resume(page: Page) {
   await openHome(page);
   await chooseMode(page, "continue");
-  await expect(page.getByTestId("puzzle-board")).toBeVisible();
+  const board = page.getByTestId("puzzle-board");
+  await expect(board).toBeVisible();
+  // The wrapper has a bounding box before React Native Web's asynchronous
+  // layout callback enables input. Wait for the grid to finish fading in.
+  await expect(board.locator(":scope > div").first()).toHaveCSS("opacity", "1");
 }
 
 const readBoard = (page: Page) =>
@@ -73,6 +77,9 @@ test("undo reaches moves made before a reload and persists the rewind", async ({
 }) => {
   await startSavedBoard(page, quireId);
   await drag(page, [0, 1, 3, 1]);
+  await expect
+    .poll(async () => (await readBoard(page)).lines)
+    .toEqual(savedBoard.lines);
   await drag(page, [0, 4, 0, 3]);
   const saved = await readBoard(page);
   expect(saved.lines).toHaveLength(2);
@@ -126,10 +133,9 @@ test("undo reverts a restored-and-committed line and persists it", async ({
     boardState: JSON.stringify(savedBoard),
   });
 
-  await openHome(page);
-  await chooseMode(page, "continue");
-  await expect(page.getByTestId("puzzle-board")).toBeVisible();
+  await resume(page);
   await drag(page, [0, 4, 0, 3]);
+  await expect.poll(async () => (await readBoard(page)).lines).toHaveLength(2);
 
   await page.getByText("undo", { exact: true }).click();
 
