@@ -3,17 +3,17 @@
 //
 //   pnpm run verify:puzzle-pack
 //
-// Checks, in order:
+// Checks:
 //  1. Every record's id equals the content hash of its rows (ids are the
 //     progress keys on player devices and may never drift).
 //  2. Ids are unique across the whole pack; names are unique per tier.
 //  3. Every board passes the solver (single deducible solution).
 //  4. Stored techniques and rating match a fresh classification.
-//  5. Append-only: against the pack committed at HEAD, existing records are
-//     byte-identical — the only permitted change is adding `retired: true`.
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+//  5. The first 297 legacy puzzles retain their original positions and awards.
+//  6. Only new records and one-way retirements may differ from the base.
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import { checkPackHistory, packPath, readBasePack } from "./pack-history.mjs";
 import {
   computeRating,
   derivePuzzleId,
@@ -22,21 +22,33 @@ import {
 } from "./pack-lib.mjs";
 
 const rootDir = process.cwd();
-const packRelativePath = path.join("src", "op-puzzle-pack", "puzzle-pack.json");
-const packPath =
+const candidate =
   process.argv[2] && !process.argv[2].startsWith("--")
     ? path.resolve(process.argv[2])
-    : path.join(rootDir, packRelativePath);
+    : path.join(rootDir, packPath);
+const pack = JSON.parse(readFileSync(candidate, "utf8"));
 
-if (!existsSync(packPath)) {
-  console.log(`No pack at ${packPath}; nothing to verify.`);
-  process.exit(0);
+// CI supplies the base of the PR or the tip before a push. Locally check
+// both the latest commit and any uncommitted changes to that commit.
+const base = process.env.PUZZLE_PACK_BASE;
+const refs = base === undefined ? ["HEAD^", "HEAD"] : [base];
+const problems = refs.flatMap((ref) =>
+  checkPackHistory(pack, readBasePack(ref)).map(
+    (problem) => ref + ": " + problem,
+  ),
+);
+function reportProblems() {
+  if (problems.length === 0) return;
+  console.error(`Pack verification failed with ${problems.length} problem(s):`);
+  problems.slice(0, 20).forEach((problem) => console.error(`- ${problem}`));
+  if (problems.length > 20) console.error(`… and ${problems.length - 20} more`);
+  process.exit(1);
 }
 
-const pack = JSON.parse(readFileSync(packPath, "utf8"));
+// Reject incompatible packs before compiling or running the solver.
+reportProblems();
 const { classifyRows } = loadTsTooling(rootDir);
 
-const problems = [];
 const globalIds = new Map();
 
 for (const [mode, records] of Object.entries(pack.modes)) {
@@ -73,53 +85,12 @@ for (const [mode, records] of Object.entries(pack.modes)) {
   });
 }
 
-// Append-only check against the version committed at HEAD (skipped when the
-// pack is new or git is unavailable).
-const previousShow = spawnSync("git", ["show", `HEAD:${packRelativePath}`], {
-  cwd: rootDir,
-  encoding: "utf8",
-  maxBuffer: 64 * 1024 * 1024,
-});
-if (previousShow.status === 0) {
-  const previous = JSON.parse(previousShow.stdout);
-  for (const [mode, previousRecords] of Object.entries(previous.modes ?? {})) {
-    const currentRecords = pack.modes[mode] ?? [];
-    if (currentRecords.length < previousRecords.length) {
-      problems.push(
-        `${mode}: shrank from ${previousRecords.length} to ${currentRecords.length} records`,
-      );
-      continue;
-    }
-    previousRecords.forEach((previousRecord, position) => {
-      const currentRecord = { ...currentRecords[position] };
-      // The single permitted in-place change: retiring a puzzle hides it from
-      // the picker while keeping its id and completions.
-      if (
-        currentRecord.retired === true &&
-        previousRecord.retired === undefined
-      ) {
-        delete currentRecord.retired;
-      }
-      if (JSON.stringify(currentRecord) !== JSON.stringify(previousRecord)) {
-        problems.push(
-          `${mode}[${position}] "${previousRecord.name}": committed record was modified (append-only)`,
-        );
-      }
-    });
-  }
-}
-
-if (problems.length > 0) {
-  console.error(`Pack verification failed with ${problems.length} problem(s):`);
-  problems.slice(0, 20).forEach((problem) => console.error(`- ${problem}`));
-  if (problems.length > 20) console.error(`… and ${problems.length - 20} more`);
-  process.exit(1);
-}
+reportProblems();
 
 const total = Object.values(pack.modes).reduce(
   (sum, records) => sum + records.length,
   0,
 );
 console.log(
-  `Pack OK: ${total} puzzles across ${Object.keys(pack.modes).length} tiers.`,
+  `Pack OK: ${total} puzzles across ${Object.keys(pack.modes).length} tiers. Verified against ${refs.join(", ")}.`,
 );

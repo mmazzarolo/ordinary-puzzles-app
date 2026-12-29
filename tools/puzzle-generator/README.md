@@ -39,9 +39,17 @@ Build the committed pack (curated catalog head + generated fill; append-only
 once committed) and verify it:
 
 ```sh
-CI=1 pnpm run build:puzzle-pack -- --counts=small:300,medium:300,large:300,extraordinary:150
+CI=1 pnpm run build:puzzle-pack -- --counts=small:300,medium:300,large:300,extraordinary:300
 CI=1 pnpm run verify:puzzle-pack
 ```
+
+The verifier pins the first 99 puzzles and their scores in each original
+tier to the iOS and Android 1.4 releases. Existing records can only be
+retired in place. Local checks compare with both `HEAD` and its parent.
+For a multi-commit change, run
+`PUZZLE_PACK_BASE=origin/master pnpm run verify:puzzle-pack` after fetching
+the base. CI compares with the PR base or the previous tip of master and
+fails if it cannot read that pack.
 
 The `extraordinary` tier is large's 11x8 board with the advanced `dep`/`one_of`
 deductions required. Each record carries a `rating` — a single-weight-set
