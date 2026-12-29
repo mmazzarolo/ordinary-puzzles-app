@@ -65,6 +65,7 @@ async function drag(page: Page, [row, col, endRow, endCol]: number[]) {
   await page.mouse.down();
   await page.mouse.move(x(endCol), y(endRow), { steps: 12 });
   await page.mouse.up();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
 }
 
 test("undo reaches moves made before a reload and persists the rewind", async ({

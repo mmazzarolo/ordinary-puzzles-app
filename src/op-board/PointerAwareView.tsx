@@ -62,7 +62,12 @@ export const PointerAwareView: FC<PropsWithChildren<PointerAwareViewProps>> = ({
       onTouchMove={(e) => onPointerMove(getEventCoordinates(e))}
       onTouchEnd={(e) => onPointerUp(getEventCoordinates(e))}
       // @ts-ignore
-      onMouseDown={(e) => onPointerDown(getEventCoordinates(e))}
+      onMouseDown={(e: GestureResponderEvent) => {
+        // WebKit can start a text selection over the numbers and then drag
+        // that selection instead of delivering the next stroke to the board.
+        e.preventDefault();
+        onPointerDown(getEventCoordinates(e));
+      }}
       // @ts-ignore
       onMouseMove={(e) => onPointerMove(getEventCoordinates(e))}
       // @ts-ignore
