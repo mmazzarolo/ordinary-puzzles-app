@@ -30,30 +30,28 @@ The browser suite uses [Playwright](https://playwright.dev): run `pnpm run e2e`.
 
 ### Native tests
 
-The device suite uses [Maestro](https://maestro.dev). Flows are in `.maestro/flows`,
-and the shared steps are in `.maestro/subflows`.
+The 2.0 [Maestro](https://maestro.dev) suite lives in `.maestro/review`.
+**Use a disposable simulator or emulator. These flows clear the app’s saved data.**
+Start just that device, install the Maestro CLI and run the matching pair of commands.
+For a build with a custom bundle ID, supply that ID instead.
 
-Install the Maestro CLI, then build a test binary and run the flows:
+```sh
+pnpm run e2e:native:build:ios
+ORDINARY_TEST_ID=com.mmazzarolo.ordinarypuzzles pnpm run e2e:native:ios
 
+pnpm run e2e:native:build:android
+ORDINARY_TEST_ID=com.mmazzarolo.ordinarypuzzles pnpm run e2e:native:android
 ```
-pnpm run e2e:native:build:ios        # or e2e:native:build:android
-pnpm run e2e:native:ios              # or e2e:native:android
-```
 
-The build scripts set `EXPO_PUBLIC_E2E_AUTO_SOLVE=1`. That flag makes each board
-solve itself 500 ms after it appears, which keeps the flows short and removes
-the need for hard-coded gestures. Release builds never set the flag.
+The scripts exclude the other platform’s flows. The smoke tests cover restart,
+settings and navigation. The shared flows use real input, including a swipe on
+the first puzzle. Use a portrait phone with a tall screen such as a Pixel 7 or
+iPhone 17 Pro for the gesture coordinates. The older auto-solving flows in
+`.maestro/flows` are retained for the previous app and excluded from this suite.
 
-Two flows carry the `interaction` tag. They drive the board with real gestures,
-so they must not auto-solve. Test builds put a small control in the top left
-corner of the home screen, and those flows tap it to turn auto-solve off for the
-session. Its test id reports the state (`e2e-autosolve-on` or
-`e2e-autosolve-off`), so a flow can both set the mode and confirm it. The same
-binary therefore serves both kinds of flow.
-
-Useful tags: `smoke` for the short set, `regression` for all of it, and `android`
-for flows that need the hardware back key. iOS runs must exclude the `android`
-tag.
+Run `node scripts/verify-v2.mjs` to verify the catalog. After installing the
+Playwright browsers with `pnpm run e2e:install-browsers`, run
+`PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers pnpm run test:shared` for puzzle links.
 
 ## Linting
 

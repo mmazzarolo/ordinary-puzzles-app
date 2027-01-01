@@ -1,0 +1,118 @@
+# Disposable phones only. This test clears local game data.
+appId: ${ORDINARY_TEST_ID}
+tags:
+  - interaction
+  - regression
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: learn
+    timeout: 30000
+- tapOn:
+    id: settings
+- assertVisible:
+    id: classic
+- assertVisible:
+    id: music-volume-2
+    selected: true
+- takeScreenshot: settings
+- scrollUntilVisible:
+    element:
+      id: about
+    direction: DOWN
+- tapOn:
+    id: about
+- assertVisible: "Ordinary Puzzles [0-9]+[.][0-9]+[.][0-9]+"
+- assertNotVisible: ".*With a keyboard.*"
+- takeScreenshot: about
+- tapOn:
+    id: dismiss
+- tapOn:
+    id: back
+- tapOn:
+    id: progress
+- assertNotVisible:
+    id: score
+- takeScreenshot: empty
+- tapOn:
+    id: library-small
+- takeScreenshot: library
+- tapOn:
+    id: back
+- tapOn:
+    id: back
+- tapOn:
+    id: new-small
+- assertVisible:
+    id: board
+- takeScreenshot: small
+- tapOn:
+    id: help
+- assertVisible: "To create a line.*"
+- assertNotVisible:
+    id: input
+- assertVisible: "Your puzzle will stay right here."
+- assertVisible:
+    id: share-puzzle
+- takeScreenshot: howto
+- tapOn:
+    id: dismiss
+- assertVisible:
+    id: board
+- tapOn:
+    id: help
+- tapOn:
+    id: practice
+- assertVisible: "Welcome to Ordinary Puzzles.*"
+- tapOn:
+    id: close
+- assertVisible: "quire.*"
+- takeScreenshot: returned
+
+# On quire, tapping beyond the first 4 should stop at the fourth square.
+- tapOn:
+    point: "28%, 24%"
+- tapOn:
+    point: "28%, 59%"
+- assertVisible:
+    id: undo
+    enabled: true
+- assertNotVisible: "Too long.*"
+- takeScreenshot: bounded-tap
+- tapOn:
+    id: undo
+
+# Cancelling a new puzzle keeps the unfinished line. Confirming starts the new size.
+- swipe:
+    start: "28%, 24%"
+    end: "86%, 24%"
+    duration: 440
+- assertVisible: "3 of 4 squares"
+# Android also exposes the launcher's Home button under the ID "home".
+# Match the in-game button's lowercase accessibility label exactly.
+- tapOn:
+    id: home
+    text: "(?-i:^home$)"
+- tapOn:
+    id: new-medium
+- assertVisible: "start a new puzzle[?]"
+- assertVisible: "You have an unfinished puzzle[.] Starting a new one will replace it[.]"
+- assertVisible: "cancel"
+- assertVisible: "start new puzzle"
+- takeScreenshot: replace
+- tapOn:
+    id: keep
+- tapOn:
+    id: continue
+- assertVisible: "3 of 4 squares"
+- tapOn:
+    id: home
+    text: "(?-i:^home$)"
+- tapOn:
+    id: new-medium
+- tapOn:
+    id: replace
+- assertVisible: "medium"
+- assertNotVisible: "3 of 4 squares"

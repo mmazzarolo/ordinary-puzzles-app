@@ -60,6 +60,14 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: .playwright-browsers
 
+      - name: Verify the 2.0 catalog
+        run: node scripts/verify-v2.mjs
+
+      - name: Check shared puzzle pages
+        run: pnpm run test:shared
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: .playwright-browsers
+
       - name: Run browser behavioral matrix
         run: pnpm run e2e
         env:

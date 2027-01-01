@@ -1,0 +1,92 @@
+# Fresh emulator only. The runner must supply the package explicitly.
+appId: ${ORDINARY_TEST_ID}
+name: Android 2.0 Back, board recovery, settings and collection
+tags:
+  - android
+  - smoke
+  - regression
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: learn
+    timeout: 30000
+- assertNotVisible:
+    id: "continue"
+- tapOn:
+    id: "settings"
+- tapOn:
+    id: "palette-poppy"
+- tapOn:
+    id: "light-night"
+- tapOn:
+    id: "reduce"
+- tapOn:
+    id: "classic"
+- tapOn:
+    id: "haptics"
+- scrollUntilVisible:
+    element:
+      id: "about"
+    direction: DOWN
+- tapOn:
+    id: "about"
+- assertVisible: "Ordinary Puzzles [0-9]+[.][0-9]+[.][0-9]+"
+- pressKey: Back
+- assertVisible:
+    id: "about"
+- pressKey: Back
+- tapOn:
+    id: "new-small"
+- assertVisible:
+    id: "board"
+- tapOn:
+    id: "help"
+- tapOn:
+    id: "practice"
+- assertVisible: "Welcome to Ordinary Puzzles.*"
+- pressKey: Back
+- assertVisible:
+    id: "puzzle-name"
+- pressKey: Back
+- assertVisible:
+    id: "continue"
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "continue"
+    timeout: 45000
+- tapOn:
+    id: "settings"
+- assertVisible: ".*classic drag.*"
+- pressKey: Back
+- tapOn:
+    id: "continue"
+- assertVisible:
+    id: "board"
+- pressKey: Back
+- tapOn:
+    id: "new-medium"
+- assertVisible: "medium"
+- pressKey: Back
+- tapOn:
+    id: "new-large"
+- assertVisible: "large"
+- pressKey: Back
+- tapOn:
+    id: "new-extraordinary"
+- assertVisible: "extraordinary"
+- pressKey: Back
+- tapOn:
+    id: "progress"
+- tapOn:
+    id: "library-small"
+- assertVisible: "No small puzzles solved.*"
+- pressKey: Back
+- assertVisible:
+    id: "library-medium"
+- pressKey: Back
+- assertVisible:
+    id: "continue"

@@ -7,6 +7,12 @@
     "production": {
       "distribution": "store"
     },
+    "beta": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_APP_ONLY_LINKS": "1"
+      }
+    },
     "e2e": {
       "distribution": "internal",
       "android": {
@@ -16,7 +22,6 @@
         "simulator": true
       },
       "env": {
-        "EXPO_PUBLIC_E2E_AUTO_SOLVE": "1",
         "ALLOW_FONT_FALLBACK": "1"
       }
     }

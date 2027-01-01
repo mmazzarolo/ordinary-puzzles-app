@@ -2,25 +2,42 @@
   "expo": {
     "name": "Ordinary Puzzles",
     "slug": "ordinary-puzzles",
-    "version": "1.5.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ordinarypuzzles",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.mmazzarolo.ordinarypuzzles",
-      "buildNumber": "16",
+      "buildNumber": "22",
       "supportsTablet": true,
+      "associatedDomains": ["applinks:ordinarypuzzles.com"],
       "requireFullScreen": true,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CADisableMinimumFrameDurationOnPhone": true
       }
     },
     "android": {
       "package": "com.mmazzarolo.ordinarypuzzles",
-      "versionCode": 3145739,
+      "versionCode": 3145746,
       "allowBackup": true,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "ordinarypuzzles.com",
+              "pathPrefix": "/p/"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -28,8 +45,9 @@
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/icon.png",
-        "backgroundColor": "#ffffff"
+        "foregroundImage": "./assets/images/icon-foreground.png",
+        "monochromeImage": "./assets/images/icon-foreground.png",
+        "backgroundColor": "#2848dc"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -41,10 +59,18 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#84818D",
+          "backgroundColor": "#fbfaf5",
           "android": {
+            "backgroundColor": "#fbfaf5",
+            "dark": { "backgroundColor": "#11182b" },
             "drawable": {
               "icon": "./assets/android/splashscreen-logo-transparent.xml"
+            }
+          },
+          "ios": {
+            "backgroundColor": "#fbfaf5",
+            "dark": {
+              "backgroundColor": "#131827"
             }
           }
         }
@@ -52,13 +78,22 @@
       [
         "expo-navigation-bar",
         {
-          "hidden": true
+          "hidden": false,
+          "enforceContrast": false
         }
       ],
       "./plugins/withGradleJvmMemory",
       "./plugins/withPortraitOnly",
       "expo-asset",
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false,
+          "microphonePermission": false
+        }
+      ],
       "expo-font",
       "expo-status-bar"
     ],

@@ -1,6 +1,6 @@
 {
   "name": "ordinary-puzzles",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Minimalistic puzzle game inspired by Picross and Sudoku.",
   "author": "Mazzarolo Matteo",
@@ -11,6 +11,8 @@
     "android": "pnpm run prepare:fonts && expo start --android",
     "ios": "pnpm run prepare:fonts && expo start --ios",
     "web": "pnpm run prepare:fonts && expo start --web",
+    "test:shared": "node scripts/share-smoke.mjs",
+    "export:shared": "node scripts/build-share-pages.mjs",
     "export:web": "pnpm run prepare:fonts && EXPO_PUBLIC_E2E_AUTO_SOLVE=0 expo export --clear --platform web --output-dir dist-web && node scripts/patch-web-export.mjs",
     "export:web:e2e": "pnpm run prepare:fonts && expo export --clear --platform web --output-dir dist-web-e2e && WEB_OUTPUT_DIR=dist-web-e2e node scripts/patch-web-export.mjs",
     "export:web:play": "WEB_PUBLIC_PATH=/play pnpm run export:web",
@@ -28,12 +30,12 @@
     "verify:puzzle-pack": "node --test scripts/pack-history.test.mjs && node scripts/verify-puzzle-pack.mjs",
     "generate:puzzle-pack-sample": "node scripts/generate-puzzle-pack-sample.mjs",
     "measure:generator-matrix": "node scripts/measure-generator-matrix.mjs",
-    "e2e:native": "maestro test --exclude-tags android .maestro",
-    "e2e:native:smoke": "maestro test --include-tags smoke --exclude-tags android .maestro",
-    "e2e:native:android": "maestro test -p android .maestro",
-    "e2e:native:ios": "maestro test -p ios --exclude-tags android .maestro",
-    "e2e:native:build:ios": "EXPO_PUBLIC_E2E_AUTO_SOLVE=1 pnpm run prepare:fonts && EXPO_PUBLIC_E2E_AUTO_SOLVE=1 expo run:ios --no-install --configuration Release",
-    "e2e:native:build:android": "EXPO_PUBLIC_E2E_AUTO_SOLVE=1 pnpm run prepare:fonts && EXPO_PUBLIC_E2E_AUTO_SOLVE=1 expo run:android --no-install --variant release",
+    "e2e:native": "pnpm run e2e:native:ios",
+    "e2e:native:smoke": "maestro test -e ORDINARY_TEST_ID=\"${ORDINARY_TEST_ID:?Set the app ID on a disposable device}\" --include-tags smoke --exclude-tags android .maestro",
+    "e2e:native:android": "maestro test -e ORDINARY_TEST_ID=\"${ORDINARY_TEST_ID:?Set the app ID on a disposable device}\" --exclude-tags ios .maestro",
+    "e2e:native:ios": "maestro test -e ORDINARY_TEST_ID=\"${ORDINARY_TEST_ID:?Set the app ID on a disposable device}\" --exclude-tags android .maestro",
+    "e2e:native:build:ios": "pnpm run prepare:fonts && expo run:ios --no-install --configuration Release",
+    "e2e:native:build:android": "pnpm run prepare:fonts && expo run:android --no-install --variant release",
     "eas:build:android": "pnpm run prepare:fonts && eas build --platform android --profile production",
     "eas:build:ios": "pnpm run prepare:fonts && eas build --platform ios --profile production",
     "test:watch": "jest --watch --no-watchman",
@@ -65,8 +67,11 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.2",
+    "react-native-gesture-handler": "~2.32.0",
+    "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-web": "~0.21.0",
+    "react-native-worklets": "0.10.1",
     "tinycolor2": "^1.6.0"
   },
   "devDependencies": {
@@ -126,6 +131,11 @@
     "linux": {
       "target": "deb",
       "category": "Games"
+    }
+  },
+  "expo": {
+    "autolinking": {
+      "nativeModulesDir": "./modules"
     }
   }
 }
