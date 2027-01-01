@@ -5,7 +5,13 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import { Animated, View, Easing, AccessibilityInfo } from "react-native";
+import {
+  Animated,
+  View,
+  Easing,
+  AccessibilityInfo,
+  Platform,
+} from "react-native";
 import {
   byId,
   decode,
@@ -118,6 +124,7 @@ function Readout({ b, d, status, commit, hint }) {
     <View style={{ ...row, ...center, gap: 12, minHeight: 44 }}>
       <T
         testID="hint"
+        accessibilityLiveRegion={Platform.OS === "web" ? "polite" : undefined}
         size={compact ? 15 : 17}
         style={{ flexShrink: 1, textAlign: "center" }}
         color={

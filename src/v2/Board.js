@@ -493,7 +493,7 @@ export default function Board({
               <Mark key={i} {...{ v, i, w, s, c, hot, owners }} />
             ),
           )}
-          {cursor !== null && (
+          {Platform.OS !== "web" && cursor !== null && (
             <View
               style={[
                 position(cursor, w, s),

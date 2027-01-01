@@ -275,46 +275,35 @@ function Session({ journal }) {
     remember(position.current);
     nav("library");
   };
-  const go = () => {
+  const go = useCallback(() => {
     setOutcome(null);
     nav("home");
-  };
+  }, []);
+  const back = useCallback(() => {
+    if (modal) sheet(null);
+    else if (route === "detail") nav(page.source);
+    else if (route === "library") nav("progress");
+    else if (route === "learn") {
+      if (lesson > 0) setLesson(lesson - 1);
+      else nav(helpFrom);
+    } else go();
+  }, [modal, route, page, lesson, helpFrom, go]);
   // Native Modal owns Back while a sheet is visible. The Android IME
   // consumes its own Back before this listener gets a second press.
   useEffect(() => {
     if (Platform.OS !== "android" || route === "home" || modal) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (route === "detail") nav(page.source);
-      else if (route === "library") nav("progress");
-      else if (route === "learn") {
-        if (lesson > 0) setLesson(lesson - 1);
-        else nav(helpFrom);
-      } else {
-        setOutcome(null);
-        nav("home");
-      }
+      back();
       return true;
     });
     return () => sub.remove();
-  }, [route, modal, page, helpFrom, lesson]);
+  }, [route, modal, back]);
 
   const p = data.prefs;
   const night =
     p.appearance === "auto" ? systemNight : p.appearance === "night";
   const c = useMemo(() => colors(p.palette, night), [p.palette, night]);
-  useBrowser({
-    route,
-    modal,
-    c,
-    p,
-    back: () => {
-      if (modal) sheet(null);
-      else if (route === "detail") nav(page.source);
-      else if (route === "library") nav("progress");
-      else if (route === "learn") nav(helpFrom);
-      else go();
-    },
-  });
+  useBrowser({ route, modal, lesson, c, p, back });
   const height = size.height - insets.top - Math.max(insets.bottom, 12);
   const width = Math.min(
     size.width - insets.left - insets.right,
