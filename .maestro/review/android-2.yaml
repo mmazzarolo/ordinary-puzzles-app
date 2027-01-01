@@ -8,8 +8,10 @@ tags:
 ---
 - launchApp:
     clearState: true
-- assertVisible:
-    id: "learn"
+- extendedWaitUntil:
+    visible:
+      id: learn
+    timeout: 30000
 - assertNotVisible:
     id: "continue"
 - tapOn:

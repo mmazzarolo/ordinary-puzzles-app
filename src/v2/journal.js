@@ -34,7 +34,20 @@ export async function openJournal(storage) {
     if (values.some((s) => s !== null))
       throw Error("Couldn’t read either saved copy.");
     const old = await Promise.all(legacy.map((key) => storage.getItem(key)));
-    data = migrate(...old.map((raw) => (raw == null ? null : JSON.parse(raw))));
+    // The versioned document is authoritative. Never write past an
+    // unreadable or newer schema. Pre-document lists and the draft are
+    // independent. A torn optional value must not hide the other keys.
+    // No migration writes back into any of the original keys.
+    const decoded = old.map((raw, i) => {
+      if (raw == null) return null;
+      if (i === 0) return JSON.parse(raw);
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    });
+    data = migrate(...decoded);
   }
   // Serialize writes. Keep the last good slot intact even after a failed write.
   // While busy we only need the newest complete snapshot.

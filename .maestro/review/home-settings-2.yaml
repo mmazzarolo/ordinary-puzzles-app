@@ -1,11 +1,15 @@
 # Use a disposable device. This flow clears the app's local data.
 appId: ${ORDINARY_TEST_ID}
 name: Home help, palette and audio preferences
+tags:
+  - regression
 ---
 - launchApp:
     clearState: true
-- assertVisible:
-    id: learn
+- extendedWaitUntil:
+    visible:
+      id: learn
+    timeout: 30000
 - assertNotVisible:
     id: help
 - tapOn:

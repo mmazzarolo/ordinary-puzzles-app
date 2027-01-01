@@ -1,8 +1,15 @@
 # Disposable phones only. This test clears local game data.
 appId: ${ORDINARY_TEST_ID}
+tags:
+  - interaction
+  - regression
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible:
+      id: learn
+    timeout: 30000
 - tapOn:
     id: settings
 - assertVisible:
@@ -64,10 +71,23 @@ appId: ${ORDINARY_TEST_ID}
 - assertVisible: "quire.*"
 - takeScreenshot: returned
 
+# On quire, tapping beyond the first 4 should stop at the fourth square.
+- tapOn:
+    point: "28%, 24%"
+- tapOn:
+    point: "28%, 59%"
+- assertVisible:
+    id: undo
+    enabled: true
+- assertNotVisible: "Too long.*"
+- takeScreenshot: bounded-tap
+- tapOn:
+    id: undo
+
 # Cancelling a new puzzle keeps the unfinished line. Confirming starts the new size.
 - swipe:
-    start: "28%, 23%"
-    end: "86%, 23%"
+    start: "28%, 24%"
+    end: "86%, 24%"
     duration: 440
 - assertVisible: "3 of 4 squares"
 - tapOn:

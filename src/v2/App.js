@@ -352,9 +352,7 @@ function Session({ journal }) {
               </Text>
             </Pressable>
           )}
-          {route === "home" && (
-            <Home {...{ data, nav, start, learn, detail }} />
-          )}
+          {route === "home" && <Home {...{ data, nav, start, learn }} />}
           {route === "settings" && (
             <Settings {...{ data, go, change, learn, sheet }} />
           )}

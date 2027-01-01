@@ -149,6 +149,10 @@ try {
       const r = await cell(i).boundingBox();
       return [r.x + r.width * 0.5, r.y + r.height * 0.5];
     }
+    await tap(1);
+    await tap(49);
+    assert.match(await cell(1).getAttribute("aria-label"), /4 of 4/);
+    await page.locator("#undo").click();
     await page.mouse.move(...(await coords(1)));
     await page.mouse.down();
     await page.mouse.move(...(await coords(5)), { steps: 6 });

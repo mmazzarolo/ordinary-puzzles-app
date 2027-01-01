@@ -104,3 +104,34 @@ test("a clamped move is saved once, can be undone and can complete a board", () 
     solved(b, edit(b, initial, drag(b, initial.paths, 0, [6])).paths),
   ).toBe(true);
 });
+
+function choose(b, paths, from, to) {
+  const selected = start(paths, from, b.raw);
+  return lift(
+    paths,
+    b.w,
+    { down: to, g: start(paths, to, b.raw) },
+    selected,
+    to,
+    false,
+  );
+}
+
+test("a distant tap, keyboard or screen-reader endpoint respects the same limits as dragging", () => {
+  const { paths } = fresh(board);
+  expect(choose(board, paths, 1, 49).edit.path).toEqual([1, 7, 13, 19]);
+  expect(choose(board, paths, 1, 5).edit.path).toEqual([1, 2, 3]);
+  expect(choose(board, paths, 1, 4).selected.o).toBe(4);
+  expect(choose(board, paths, 1, 8).invalid).toBe(true);
+  const b = { w: 9, raw: "    4    " },
+    p = { 4: [3, 4, 5] };
+  for (const [from, to] of [
+    [4, 8],
+    [5, 8],
+    [4, 0],
+    [3, 0],
+  ]) {
+    expect(choose(b, p, from, to).edit).toEqual(drag(b, p, from, [to]));
+  }
+  expect(choose(b, { 4: [2, 3, 4, 5, 6] }, 6, 4).edit.path).toEqual([2, 3, 4]);
+});

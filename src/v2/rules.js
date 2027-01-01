@@ -30,8 +30,7 @@ export function pickup(paths, p) {
   }
   return -1;
 }
-// Taps target an exact square (including selecting another clue). Drags
-// can pass through several cells between events and stop at the first limit.
+// Drag, two-tap and keyboard choices share the same span and collision limits.
 export function stroke(paths, w, o, p, handle, dragLimit) {
   "worklet";
   if (o < 0 || p < 0) return null;
@@ -107,7 +106,17 @@ export function lift(paths, w, active, selected, p, classic) {
         return selected.o === p
           ? { selected: null, edit: { o: p, path: [p] } }
           : { selected: null };
-      const path = stroke(paths, w, selected.o, p, selected.handle);
+      // Tapping another handle selects that line, even when it lies
+      // beyond the selected clue's reach. An empty target extends the line.
+      if (g && g.o !== selected.o) return { selected: g };
+      const path = stroke(
+        paths,
+        w,
+        selected.o,
+        p,
+        selected.handle,
+        selected.limit,
+      );
       if (path) return { selected: null, edit: { o: selected.o, path } };
       if (!g) return { selected, invalid: true };
     }

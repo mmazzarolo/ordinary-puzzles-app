@@ -61,6 +61,21 @@ export function rewind(d) {
       }
     : d;
 }
+// A save stores the entire collection in one row. Keep every parked
+// position and timer, but give recent boards priority for undo. The active
+// board keeps its own 500-edit allowance.
+function limitParkedUndo(paused) {
+  let left = 2000;
+  const kept = paused.slice();
+  for (let i = kept.length - 1; i >= 0; i--) {
+    const d = kept[i];
+    if (d.history.length > left)
+      kept[i] = { ...d, history: left ? d.history.slice(-left) : [] };
+    left -= kept[i].history.length;
+  }
+  return kept;
+}
+
 // Opening a link is reversible. Keep each interrupted puzzle's moves,
 // undo history and clock. Resuming by ID also works after a cold launch.
 export function openPuzzle(state, id, keepCurrent = true) {
@@ -79,7 +94,7 @@ export function openPuzzle(state, id, keepCurrent = true) {
     remaining.push({ ...d, resumed: true });
   return {
     ...state,
-    paused: remaining,
+    paused: limitParkedUndo(remaining),
     draft: found || fresh(decode(byId[id])),
   };
 }
@@ -219,13 +234,36 @@ export function migrate(stored, legacyPlayed, legacyCompleted, board) {
   };
 }
 
-// Validate whole checkpoints before selecting a revision. Recover undo separately.
+// Most solutions match the verified catalog. Archived boards can also
+// have valid alternative finishes, so validate those against the rules.
+function validPrint(id, code) {
+  const row = byId[id];
+  if (code === row.code) return true;
+  if (
+    typeof code !== "string" ||
+    code.length !== row.code.length ||
+    !/^[a-f\d]+$/.test(code)
+  )
+    return false;
+  const board = decode(row, code);
+  const paths = initial(board);
+  for (const { i, cells } of board.lines) {
+    if (!legal(board, paths, i, cells)) return false;
+    paths[i] = cells;
+  }
+  return solved(board, paths);
+}
+
+// Fail closed for unknown puzzle identities. A damaged optional detail
+// should not cost the player the moves in their most recent checkpoint.
 export function restored(state) {
   if (
     !state ||
     state.version !== 1 ||
     !state.prefs ||
     !state.prints ||
+    typeof state.prints !== "object" ||
+    Array.isArray(state.prints) ||
     !Array.isArray(state.solves)
   )
     return null;
@@ -240,15 +278,21 @@ export function restored(state) {
     )
   )
     return null;
+  const prints = {};
   for (const [id, code] of Object.entries(state.prints)) {
-    if (
-      !known(id) ||
-      typeof code !== "string" ||
-      code.length !== byId[id].code.length ||
-      !/^[a-f\d]+$/.test(code)
-    )
-      return null;
+    if (!known(id)) return null;
+    if (validPrint(id, code)) prints[id] = code;
   }
+  const solves = state.solves
+    .filter(
+      (event) =>
+        known(event?.id) &&
+        Number.isFinite(event.at) &&
+        ["moves", "ms", "removals"].every(
+          (key) => event[key] == null || Number.isFinite(event[key]),
+        ),
+    )
+    .slice(-5000);
   const ids = new Set();
   function recover(d) {
     if (!d || ids.has(d.id)) return null;
@@ -262,7 +306,7 @@ export function restored(state) {
     }
     const history =
       Array.isArray(d.history) && validUndo(b, paths, d.history)
-        ? d.history
+        ? d.history.slice(-500)
         : [];
     return {
       ...d,
@@ -302,5 +346,13 @@ export function restored(state) {
   // Earlier versions ended after four lessons. Keep the home screen
   // of a returning player even if the tutorial changes length.
   const tutorialComplete = state.tutorialComplete ?? state.lessons >= 4;
-  return { ...state, prefs, draft, paused: recovered, tutorialComplete };
+  return {
+    ...state,
+    solves,
+    prints,
+    prefs,
+    draft,
+    paused: limitParkedUndo(recovered),
+    tutorialComplete,
+  };
 }

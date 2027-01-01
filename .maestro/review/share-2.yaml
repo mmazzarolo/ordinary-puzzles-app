@@ -1,15 +1,21 @@
 # Only use isolated test devices. Supply the test package for the platform.
 appId: ${ORDINARY_TEST_ID}
 name: Shared puzzle, paused draft and name lookup
+tags:
+  - regression
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible:
+      id: learn
+    timeout: 30000
 - tapOn:
     id: "new-small"
 - assertVisible: "quire.*"
 - swipe:
-    start: "28%, 23%"
-    end: "86%, 23%"
+    start: "28%, 24%"
+    end: "86%, 24%"
     duration: 460
 - assertVisible: "3 of 4 squares"
 - openLink: "ordinarypuzzles://p/91dda0837710/"

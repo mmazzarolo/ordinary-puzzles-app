@@ -336,3 +336,58 @@ test("searching the duplicate 1.4 name returns both distinct solved originals", 
   expect(searchPrints(state.ids, "gongoozle")).toEqual(["edf8926413a7"]);
   expect(searchPrints([state.ids[0]], "lolly")).toEqual([state.ids[0]]);
 });
+
+test.each(["playedPuzzles", "boardState"])(
+  "a torn legacy %s does not hide intact completions",
+  async (key) => {
+    const data = {
+      completedPuzzles: JSON.stringify({ small: [0, 1] }),
+      [key]: "{",
+    };
+    const device = memory({ ...data });
+    const game = await openJournal(device);
+    expect(game.data.ids).toEqual(records.slice(0, 2).map((x) => x.id));
+    await game.save(game.data, () => {});
+    expect(device.values).toMatchObject(data);
+    expect((await openJournal(device)).data.ids).toEqual(game.data.ids);
+  },
+);
+
+test("a valid primary document wins over malformed legacy completion data", async () => {
+  const game = await openJournal(
+    memory({ puzzleProgress: JSON.stringify(old), completedPuzzles: "{" }),
+  );
+  expect(game.data.ids).toEqual([b.id]);
+});
+
+test("bad solve events and impossible solution codes do not hide good moves or badges", async () => {
+  const good = finish(blank, b, solve(b)),
+    draft = draw(b, fresh(b), 1, 3);
+  const broken = {
+    ...good,
+    draft,
+    solves: [
+      null,
+      { id: b.id, at: "oops" },
+      { id: "missing", at: 1 },
+      ...good.solves,
+    ],
+    prints: { [b.id]: "f".repeat(b.code.length) },
+  };
+  const j = await openJournal(
+    memory({
+      [slots[0]]: JSON.stringify({ generation: 2, data: broken }),
+      [slots[1]]: JSON.stringify({ generation: 1, data: blank }),
+    }),
+  );
+  expect(j.data.solves).toEqual(good.solves);
+  expect(j.data.prints[b.id]).toBeUndefined();
+  expect(j.data.ids).toEqual([b.id]);
+  expect(j.data.draft.paths).toEqual(draft.paths);
+  expect(rewind(j.data.draft).paths).toEqual(fresh(b).paths);
+});
+
+test("malformed collection keys cannot masquerade as real puzzle IDs", () => {
+  expect(restored({ ...blank, ids: [[b.id]] })).toBeNull();
+  expect(restored({ ...blank, prints: true })).toBeNull();
+});

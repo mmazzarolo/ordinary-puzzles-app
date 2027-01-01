@@ -188,7 +188,9 @@ export function Icon({ name, size = 21, color }) {
           </View>
         ))
       ) : name === "progress" ? (
-        [0.49, 0.95, 0.71].map((h, i) => line(i * 0.35, 1 - h, 0.15, h, 0, i))
+        [0.49, 0.95, 0.71].map((h, i) =>
+          line(0.075 + i * 0.35, 1 - h, 0.15, h, 0, i),
+        )
       ) : name === "close" ? (
         [
           line(0.03, 0.46, 0.94, 0.096, 45, 1),

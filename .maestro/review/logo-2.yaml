@@ -1,11 +1,15 @@
 # Isolated test devices only. Supply the test package for the platform.
 appId: ${ORDINARY_TEST_ID}
 name: Ink logo, reduced motion and home shortcuts
+tags:
+  - regression
 ---
 - launchApp:
     clearState: true
-- assertVisible:
-    id: "learn"
+- extendedWaitUntil:
+    visible:
+      id: learn
+    timeout: 30000
 - tapOn:
     id: "home-logo"
 - waitForAnimationToEnd

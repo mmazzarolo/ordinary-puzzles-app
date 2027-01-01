@@ -147,3 +147,28 @@ test("progress separates archived solves and finds unsolved names within the rig
   );
   expect(byId[a.id].name).toBe("quire");
 });
+
+test("many parked puzzles preserve positions while newest moves keep undo priority", () => {
+  let s = migrate();
+  const positions = new Map();
+  for (const row of records.slice(0, 130)) {
+    const b = decode(row);
+    s = openPuzzle(s, b.id);
+    const { i: o, cells } = b.lines[0];
+    let d = s.draft;
+    for (let n = 0; n < 499; n++)
+      d = edit(b, d, { o, path: n % 2 ? [o] : cells });
+    positions.set(b.id, d.paths);
+    s = { ...s, draft: d };
+  }
+  expect(s.paused).toHaveLength(129);
+  expect(s.paused[0].history).toHaveLength(0);
+  expect(s.paused.at(-1).history).toHaveLength(499);
+  expect(
+    s.paused.reduce((n, d) => n + d.history.length, 0),
+  ).toBeLessThanOrEqual(2000);
+  const reloaded = restored(JSON.parse(JSON.stringify(s)));
+  for (const d of [reloaded.draft, ...reloaded.paused])
+    expect(d.paths).toEqual(positions.get(d.id));
+  expect(reloaded.draft.history).toHaveLength(499);
+});

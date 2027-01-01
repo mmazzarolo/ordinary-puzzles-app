@@ -268,6 +268,18 @@ export default function Board({
       if (v !== prev) scheduleOnRN(report, v);
     },
   );
+  // The chosen endpoint can be capped by the clue or an obstacle.
+  // Read the result from the UI runtime, not the pre-tap React snapshot.
+  const announce = React.useCallback(
+    (i, nextPaths, invalid) => {
+      AccessibilityInfo.announceForAccessibility(
+        invalid
+          ? "Choose a square in the same row or column."
+          : cellDescription(i, b, nextPaths),
+      );
+    },
+    [b],
+  );
   const { gesture, choose, cancel } = useMemo(() => {
     function signal(kind) {
       "worklet";
@@ -322,6 +334,15 @@ export default function Board({
       } else if (result.selected && !result.invalid) {
         scheduleOnRN(click, false);
       }
+      if (reader && forceTap) {
+        const end =
+          edit && !edit.path.includes(p)
+            ? p < edit.o
+              ? edit.path[0]
+              : edit.path[edit.path.length - 1]
+            : p;
+        scheduleOnRN(announce, end, local.value.paths, !!result.invalid);
+      }
       blocked.value = !!result.invalid;
       selected.value = result.selected;
       active.value = null;
@@ -370,6 +391,7 @@ export default function Board({
     raw,
     click,
     commit,
+    announce,
     haptics,
     classic,
     reader,
@@ -472,12 +494,7 @@ export default function Board({
               accessibilityRole="button"
               accessibilityLabel={cellDescription(i, b, paths)}
               accessibilityHint="Choose a number, then an endpoint"
-              onPress={() => {
-                scheduleOnUI(choose, i);
-                AccessibilityInfo.announceForAccessibility(
-                  cellDescription(i, b, paths),
-                );
-              }}
+              onPress={() => scheduleOnUI(choose, i)}
               style={position(i, w, s)}
             />
           ))}

@@ -26,7 +26,7 @@ export const records = tiers.flatMap((tier) =>
   })),
 );
 export const byId = Object.fromEntries(records.map((row) => [row.id, row]));
-export const known = (id) => Object.hasOwn(byId, id);
+export const known = (id) => typeof id === "string" && Object.hasOwn(byId, id);
 const available = Object.fromEntries(
   tiers.map((t) => [
     t,

@@ -31,9 +31,6 @@ concurrency:
 
 env:
   MAESTRO_VERSION: 2.7.0
-  # The e2e bundle completes each board on its own, which keeps the flows short
-  # and removes the hard-coded gestures the old adb script needed.
-  EXPO_PUBLIC_E2E_AUTO_SOLVE: "1"
   # CI has no access to the licensed Averta files.
   ALLOW_FONT_FALLBACK: "1"
 
@@ -92,6 +89,7 @@ jobs:
       - name: Run the Maestro suite
         uses: reactivecircus/android-emulator-runner@v2
         with:
+          profile: pixel_7
           api-level: 31
           target: google_apis
           arch: x86_64
@@ -106,7 +104,7 @@ jobs:
           script: |
             adb install -r android/app/build/outputs/apk/release/app-release.apk
             adb logcat -c
-            maestro test --format JUNIT --output maestro-report.xml --test-output-dir maestro-artifacts .maestro || (adb logcat -d > logcat.txt; exit 1)
+            maestro test -e ORDINARY_TEST_ID=com.mmazzarolo.ordinarypuzzles --exclude-tags ios --format JUNIT --output maestro-report.xml --test-output-dir maestro-artifacts .maestro || (adb logcat -d > logcat.txt; exit 1)
 
       - name: Upload the Maestro report
         if: ${{ !cancelled() }}

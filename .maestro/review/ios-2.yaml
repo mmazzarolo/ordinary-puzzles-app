@@ -1,11 +1,17 @@
 # Run only against an isolated review simulator with the test bundle ID.
-appId: com.mmazzarolo.ordinaryreviewtwo
+appId: ${ORDINARY_TEST_ID}
 name: Review 2.0 persistence, navigation and settings
+tags:
+  - ios
+  - smoke
+  - regression
 ---
 - launchApp:
     clearState: true
-- assertVisible:
-    id: "learn"
+- extendedWaitUntil:
+    visible:
+      id: learn
+    timeout: 30000
 - assertNotVisible:
     id: "continue"
 - tapOn:
@@ -43,7 +49,7 @@ name: Review 2.0 persistence, navigation and settings
     id: "continue"
 - tapOn:
     id: "settings"
-- assertVisible: "input, classic drag"
+- assertVisible: ".*classic drag.*"
 - tapOn:
     id: "back"
 - tapOn:

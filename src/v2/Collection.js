@@ -97,10 +97,8 @@ function HomeLogo({ size }) {
   );
 }
 
-export function Home({ data, nav, start, learn, detail }) {
+export function Home({ data, nav, start, learn }) {
   const { c, compact, width, height, wide, pad } = useKit();
-  const recent = data.recent.at(-1);
-  const last = byId[recent || data.ids.at(-1)];
   const current = data.draft && byId[data.draft.id];
   const fresh =
     !data.ids.length && !data.played.length && !data.tutorialComplete;
@@ -176,29 +174,7 @@ export function Home({ data, nav, start, learn, detail }) {
           </Action>
         ))}
       </View>
-      <View
-        style={{ flex: 1, justifyContent: "center", alignItems: "flex-start" }}
-      >
-        {last && (
-          <Action
-            id="cover"
-            label={"View " + last.name}
-            onPress={() => detail(last.id)}
-            style={{ ...row, gap: 6 }}
-          >
-            <T
-              size={compact ? 12 : 14}
-              color={c.muted}
-              fit
-              style={{ flexShrink: 1 }}
-            >
-              {recent ? "last solved" : "previously solved"} · {last.tier} ·{" "}
-              {last.name}
-            </T>
-            <Icon name="chevron" size={13} color={c.muted} />
-          </Action>
-        )}
-      </View>
+      <View style={{ flex: 1 }} />
       <View
         style={{
           ...spread,
