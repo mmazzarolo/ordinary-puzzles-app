@@ -142,6 +142,9 @@ export function Icon({ name, size = 21, color }) {
       }}
     />
   );
+  // Use a 24-point grid for the book so both pages meet at the same spine.
+  const bookLine = (key, x, y, w, h, angle = 0) =>
+    line(x / 24, y / 24, w / 24, h / 24, angle, key);
   const arrow = name === "back" || name === "next";
   return (
     <View
@@ -153,21 +156,16 @@ export function Icon({ name, size = 21, color }) {
       }}
     >
       {name === "help" ? (
-        [false, true].map((right) => (
-          <View
-            key={String(right)}
-            style={{
-              ...abs,
-              [right ? "right" : "left"]: 0,
-              width: size / 2 + 1,
-              height: size * 0.7,
-              borderWidth: 2,
-              borderColor: ink,
-              borderRadius: 2,
-              transform: [{ skewY: right ? "-10deg" : "10deg" }],
-            }}
-          />
-        ))
+        <>
+          {/* Android can rotate skewed pages apart. Only angle the page edges. */}
+          {bookLine(1, 0, 2.5, 2, 17)}
+          {bookLine(2, 11, 4.5, 2, 17)}
+          {bookLine(3, 22, 2.5, 2, 17)}
+          {bookLine(4, 0, 3.5, 13, 2, 10)}
+          {bookLine(5, 11, 3.5, 13, 2, -10)}
+          {bookLine(6, 0, 18.5, 13, 2, 10)}
+          {bookLine(7, 11, 18.5, 13, 2, -10)}
+        </>
       ) : name === "settings" ? (
         [0.26, 0.69].map((y, i) => (
           <View key={i} style={{ ...abs, top: y * size, width: size }}>
