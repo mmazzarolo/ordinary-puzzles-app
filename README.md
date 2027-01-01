@@ -1,63 +1,54 @@
+[![Ordinary Puzzles](./.github/ordinary-puzzles.png)](https://ordinarypuzzles.com/)
+
 <p align="center">
-  <br>
-  <a href="https://ordinarypuzzles.com"><img src="./.github/logo.png" width="300" alt="Ordinary Puzzles"></a>
-  <br>
-<h3 align="center">Ordinary Puzzles: A minimalistic puzzle game built with React-Native.</h3>
-</p>
-<p align="center">
-  <a href="https://ordinarypuzzles.com/play">
-    <img
-      class="web-app-badge"
-      src="./.github/web-app-badge.png"
-      alt="Launch now as web app"
-      height="40"
-    />
-  </a>
-  <a href="https://apps.apple.com/us/app/ordinary-puzzles/id1489599807">
-    <img
-      class="app-store-badge"
-      src="./.github/app-store-badge.png"
-      alt="Download on the app store"
-      height="40"
-    />
-  </a>
-  <a href="https://play.google.com/store/apps/details?id=com.mmazzarolo.ordinarypuzzles">
-    <img
-      class="google-play-badge"
-      src="./.github/play-store-badge.png"
-      alt="Download on the play store"
-      height="40"
-    />
-  </a>
+  <strong><a href="https://ordinarypuzzles.com/play/">Play on the web</a></strong>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://apps.apple.com/us/app/ordinary-puzzles/id1489599807">App Store</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://play.google.com/store/apps/details?id=com.mmazzarolo.ordinarypuzzles">Google Play</a>
 </p>
 
-<p align="center" margin-bottom="0">
-  <a href="https://www.producthunt.com/posts/ordinary-puzzles?utm_source=badge-featured&utm_medium=badge&utm_souce=badge-ordinary-puzzles" target="_blank"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=290608&theme=dark" alt="Ordinary Puzzles - A minimalistic puzzle game inspired by Picross and Sudoku. | Product Hunt" style="width: 250px; height: 54px;" width="250" height="40" /></a>
-</p>
+Ordinary Puzzles is a free logic game for iOS, Android and the web. There are no ads or in-app purchases.
 
-<p align="center" margin-bottom="0">
-  <a href="https://ordinarypuzzles.com">
-    <img alt="Ordinary Puzzles" width="320" height="auto" src="./.github/iphone-screenshot-light.png">
-  </a>
-  <a href="https://ordinarypuzzles.com">
-    <img alt="Ordinary Puzzles" width="320" height="auto" src="./.github/iphone-screenshot-dark.png">
-  </a>
-</p>
+Drag a number horizontally or vertically to draw a line. A line through a **4** has to cover four squares, including the 4 itself. It can extend on both sides of the number. Cover every dot without letting any lines overlap. Empty squares can stay empty.
 
-## Overview
+![The 2.0 home screen, a small puzzle called Quire and a larger puzzle called Chiliad in night mode](./.github/gameplay.png)
 
-Ordinary Puzzles is a minimalistic puzzle game build with [React Native](https://facebook.github.io/react-native/), [React Native for Web](https://github.com/necolas/react-native-web), [TypeScript](https://www.typescriptlang.org/) and [MobX](https://mobx.js.org/README.html).  
-Ordinary Puzzles is free, has no ads, and no in-app purchases.  
-You can download it on the [Google Play Store](https://play.google.com/store/apps/details?id=com.mmazzarolo.ordinarypuzzles), on the [Apple App Store](https://apps.apple.com/us/app/ordinary-puzzles/id1489599807), or play it directly [on the web](https://ordinarypuzzles.com/play) as a Progressive Web App.
+The screenshots show **2.0** from this repository. The links above open the public releases, which may be on an earlier version.
 
-## Some Background
+## Playing
 
-Ordinary Puzzles is a game inspired by [Juho Snellman](https://www.snellman.net/)'s [Linjat](https://linjat.snellman.net/#fp).  
-I discovered Linjat a while ago on Hacker News. I liked the concept of its Picross-like puzzles, so after a quick chat with Juho I decided to port it to a mobile game.
+There are 1,200 puzzles across four sizes, from small to extraordinary. Seven practice boards walk you through the rules.
 
-The font used across the entire app is [Averta](https://www.myfonts.com/fonts/intelligent-foundry/averta/), by [Kostas Bartsokas](http://www.kostasbartsokas.com/).
+- **Touch or mouse.** Drag from a number, or select it and then choose an endpoint. If you hit another line or reach the number’s limit, the line stops there.
+- **Keyboard.** On the web, use Tab to reach the board. Move with the arrow keys, choose with Enter or Space, and undo with Z.
+- **Sharing.** Open a puzzle’s help sheet to share a link. Your friend gets the same starting board without seeing your moves. You can also find a puzzle by name in Progress.
 
-## Contributing
+Progress is saved on the device or in the current browser. Once the web game has finished caching, you can play offline.
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md).  
-Pull requests are welcome. File an issue for ideas, conversation or feedback.
+## Running the game
+
+Use Node.js 24 and the [pnpm version pinned in package.json](./package.json). To try the web game without the licensed fonts, run these commands from a checkout.
+
+```sh
+pnpm install --frozen-lockfile
+ALLOW_FONT_FALLBACK=1 pnpm web
+```
+
+The fallback uses Inter. For Averta, mobile builds, static hosting and test commands, see [Contributing](./CONTRIBUTING.md).
+
+## Inside the app
+
+[Expo](https://expo.dev/) loads the same [React Native app](./src/v2/App.js) and [board](./src/v2/Board.js) on all three platforms. [React Native Web](https://necolas.github.io/react-native-web/) renders the browser version. Platform files handle input, storage, sharing and audio.
+
+- [Game rules](./src/v2/rules.js) decide where a line can go and when a puzzle is solved.
+- [Game state](./src/v2/game.js) handles moves, Undo, paused puzzles and upgrades from earlier versions.
+- [Puzzle catalog](./src/v2/catalog.js) gives each board a stable identity so old saves and shared links keep working.
+
+## Background
+
+I discovered [Juho Snellman](https://www.snellman.net/)’s [Linjat](https://linjat.snellman.net/#fp) on Hacker News. I liked the idea of its Picross-like puzzles, so after a quick chat with Juho I decided to bring it to mobile.
+
+The typeface is [Averta](https://www.myfonts.com/fonts/intelligent-foundry/averta/) by [Kostas Bartsokas](http://www.kostasbartsokas.com/). The licensed font files are supplied separately.
+
+[Report an issue](https://github.com/mmazzarolo/ordinary-puzzles-app/issues) · [Contributing](./CONTRIBUTING.md) · [MIT license](./LICENSE.md)

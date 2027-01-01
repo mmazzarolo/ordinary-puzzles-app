@@ -1,4 +1,4 @@
-import { createAudioPlayer } from "expo-audio";
+import { createAudioPlayer } from "./player";
 
 const tracks = {
   Daybook: require("../../assets/audio/music/Daybook.mp3"),

@@ -29,11 +29,12 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as SplashScreen from "expo-splash-screen";
 import * as Haptics from "expo-haptics";
 import { NavigationBar } from "expo-navigation-bar";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import fontsForPlatform from "./fonts";
+import { useBrowser } from "./browser";
 import KeepAwake from "../op-native/react-native-keep-awake";
 import { createGameAudio, moveCue } from "./audio";
 import { Kit, colors, center } from "./ui";
-import { openJournal } from "./journal";
+import { load as loadJournal } from "./storage";
 import { openPuzzle, edit, rewind, finish, touch } from "./game";
 import { linkedPuzzle } from "./sharing";
 import { solved } from "./rules";
@@ -52,8 +53,8 @@ function Session({ journal }) {
     [reader, voice] = useState(false);
   const [data, render] = useState(journal.data),
     current = useRef(data);
-  const [route, nav] = useState("home"),
-    [modal, sheet] = useState(null),
+  const [route, nav] = useState(journal.linked ? "play" : "home"),
+    [modal, sheet] = useState(journal.missing ? "missing" : null),
     [target, setTarget] = useState(null);
   const [outcome, setOutcome] = useState(null),
     [problem, report] = useState(false);
@@ -102,7 +103,11 @@ function Session({ journal }) {
   }, [route, active, modal, outcome, pause, data.draft?.id]);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(motion);
-    AccessibilityInfo.isScreenReaderEnabled().then(voice);
+    // RN Web returns true unconditionally. The web board always exposes
+    // accessible cells alongside pointer gestures.
+    if (Platform.OS !== "web")
+      AccessibilityInfo.isScreenReaderEnabled().then(voice);
+    if (journal.linked) save(current.current);
     const subs = [
       AccessibilityInfo.addEventListener("reduceMotionChanged", motion),
       AccessibilityInfo.addEventListener("screenReaderChanged", voice),
@@ -112,7 +117,7 @@ function Session({ journal }) {
       }),
     ];
     return () => subs.forEach((s) => s.remove());
-  }, [pause]);
+  }, [pause, journal, save]);
   const [lastTrack, rememberTrack] = useState(journal.data.lastTrack);
   const [audio] = useState(() =>
     createGameAudio({ lastTrack, onTrack: rememberTrack }),
@@ -129,7 +134,7 @@ function Session({ journal }) {
     (haptic = true, cue = "tap") => {
       const p = current.current.prefs;
       if (p.volume) audio.play(cue);
-      if (p.haptics && haptic) {
+      if (p.haptics && haptic && Platform.OS !== "web") {
         const feedback =
           Platform.OS === "android"
             ? Haptics.performAndroidHapticsAsync(
@@ -270,39 +275,43 @@ function Session({ journal }) {
     remember(position.current);
     nav("library");
   };
-  const go = () => {
+  const go = useCallback(() => {
     setOutcome(null);
     nav("home");
-  };
+  }, []);
+  const back = useCallback(() => {
+    if (modal) sheet(null);
+    else if (route === "detail") nav(page.source);
+    else if (route === "library") nav("progress");
+    else if (route === "learn") {
+      if (lesson > 0) setLesson(lesson - 1);
+      else nav(helpFrom);
+    } else go();
+  }, [modal, route, page, lesson, helpFrom, go]);
   // Native Modal owns Back while a sheet is visible. The Android IME
   // consumes its own Back before this listener gets a second press.
   useEffect(() => {
     if (Platform.OS !== "android" || route === "home" || modal) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (route === "detail") nav(page.source);
-      else if (route === "library") nav("progress");
-      else if (route === "learn") {
-        if (lesson > 0) setLesson(lesson - 1);
-        else nav(helpFrom);
-      } else {
-        setOutcome(null);
-        nav("home");
-      }
+      back();
       return true;
     });
     return () => sub.remove();
-  }, [route, modal, page, helpFrom, lesson]);
+  }, [route, modal, back]);
 
   const p = data.prefs;
   const night =
     p.appearance === "auto" ? systemNight : p.appearance === "night";
   const c = useMemo(() => colors(p.palette, night), [p.palette, night]);
+  useBrowser({ route, modal, lesson, c, p, back });
   const height = size.height - insets.top - Math.max(insets.bottom, 12);
   const width = Math.min(
     size.width - insets.left - insets.right,
     route === "settings" || route === "progress" ? 590 : 1024,
   );
-  const wide = width >= 735,
+  const landscape =
+    Platform.OS === "web" && width >= 560 && width > height * 1.1;
+  const wide = Platform.OS === "web" ? landscape : width >= 735,
     compact = width < 375 || height < 690;
   const pad = Math.min(Math.round(width * 0.072), wide ? 55 : 36);
   const kit = {
@@ -312,6 +321,7 @@ function Session({ journal }) {
     pad,
     insets,
     wide,
+    landscape,
     compact,
     reader,
     click,
@@ -334,7 +344,12 @@ function Session({ journal }) {
       <View
         style={{
           flex: 1,
-          paddingTop: insets.top,
+          paddingTop: Math.max(
+            insets.top,
+            Platform.OS === "web" && !landscape
+              ? Math.min(20, height * 0.025)
+              : 0,
+          ),
           paddingBottom: Math.max(insets.bottom, 12),
           backgroundColor: c.paper,
           alignItems: "center",
@@ -342,13 +357,22 @@ function Session({ journal }) {
         onLayout={() => SplashScreen.hideAsync().catch(() => {})}
       >
         <View style={{ width, flex: 1 }}>
-          {problem && (
+          {(problem || journal.temporary) && (
             <Pressable
-              onPress={() => journal.save(current.current, report)}
+              accessibilityRole="alert"
+              onPress={() =>
+                journal.changed?.()
+                  ? location.reload()
+                  : journal.save(current.current, report)
+              }
               style={{ padding: 11, backgroundColor: c.warn }}
             >
               <Text style={{ color: c.paper, textAlign: "center" }}>
-                Couldn’t save. Tap to retry before leaving.
+                {journal.temporary
+                  ? "Storage is off. Progress lasts until you leave."
+                  : journal.changed?.()
+                    ? "This game changed in another tab. Tap to reload."
+                    : "Couldn’t save. Tap to retry before leaving."}
               </Text>
             </Pressable>
           )}
@@ -415,15 +439,11 @@ function Session({ journal }) {
   );
 }
 export default function App() {
-  const [fonts, error] = useFonts({
-    "Averta-Bold": require("../../assets/fonts/Averta-Bold.otf"),
-    "Averta-Regular": require("../../assets/fonts/Averta-Regular.otf"),
-    "Averta-Semibold": require("../../assets/fonts/Averta-Semibold.otf"),
-  });
+  const [fonts, error] = useFonts(fontsForPlatform);
   const [journal, setJournal] = useState(null),
     [failed, fail] = useState(false);
   const load = () => {
-    openJournal(AsyncStorage)
+    loadJournal()
       .then(setJournal)
       .catch(() => fail(true));
   };

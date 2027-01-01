@@ -98,83 +98,96 @@ function HomeLogo({ size }) {
 }
 
 export function Home({ data, nav, start, learn }) {
-  const { c, compact, width, height, wide, pad } = useKit();
+  const { c, compact, width, height, wide, pad, landscape } = useKit();
   const current = data.draft && byId[data.draft.id];
   const fresh =
     !data.ids.length && !data.played.length && !data.tutorialComplete;
   const main = current || fresh;
-  const contentWidth = Math.min(width - 2 * pad, 590);
-  const title = Math.min(contentWidth / 6.6, height * 0.08, 88);
-  const modeSize = Math.min(width * 0.091, height * 0.044, wide ? 48 : 38);
+  const split = landscape && (width >= 880 || height < 520);
+  const contentWidth = Math.min(width - 2 * pad, split ? 1024 : 590);
+  const title = split
+    ? Math.min(contentWidth / 13, height * 0.13, 80)
+    : Math.min(contentWidth / 6.6, height * 0.08, 88);
+  const modeSize = split
+    ? Math.min(contentWidth * 0.054, Math.max(23, height * 0.054), 44)
+    : Math.min(width * 0.091, height * 0.044, wide ? 48 : 38);
   return (
     <View style={{ flex: 1, width: contentWidth, alignSelf: "center" }}>
       <View
-        style={{
-          flex: 2,
-          justifyContent: "center",
-          paddingTop: compact ? 24 : 0,
-        }}
+        style={
+          split ? { flex: 1, ...row, gap: contentWidth * 0.065 } : { flex: 1 }
+        }
       >
-        <View style={{ ...row, marginLeft: -title * 0.17, gap: title * 0.17 }}>
-          <HomeLogo size={title * 2.6} />
-          <Title
-            size={title}
-            fit={false}
-            allowFontScaling={false}
-            style={{
-              lineHeight: title * 0.96,
-              letterSpacing: -title * 0.055,
-              paddingTop: title * 0.075,
-            }}
+        <View
+          style={{
+            flex: split ? 1.26 : 2,
+            justifyContent: "center",
+            paddingTop: compact && !split ? 24 : 0,
+          }}
+        >
+          <View
+            style={{ ...row, marginLeft: -title * 0.17, gap: title * 0.17 }}
           >
-            Ordinary{"\n"}Puzzles
-          </Title>
-        </View>
-        {(!fresh || current) && (
-          <View style={{ position: "absolute", top: 0, right: 0 }}>
-            <Help go={learn} />
+            <HomeLogo size={title * 2.6} />
+            <Title
+              size={title}
+              fit={false}
+              allowFontScaling={false}
+              style={{
+                lineHeight: title * 0.96,
+                letterSpacing: -title * 0.055,
+                paddingTop: title * 0.075,
+              }}
+            >
+              Ordinary{"\n"}Puzzles
+            </Title>
           </View>
-        )}
-      </View>
-      <View>
-        {main && (
-          <Action
-            id={current ? "continue" : "learn"}
-            onPress={() => (current ? nav("play") : learn())}
-            style={{
-              ...spread,
-              marginBottom: Math.min(height * 0.024, 25),
-              minHeight: 50,
-            }}
-          >
-            <View style={{ flex: 1, paddingRight: 10 }}>
-              <T size={modeSize} color={c.accent} fit>
-                {current ? "continue" : "how to play"}
-              </T>
-              {current && (
-                <T size={compact ? 15 : 17} color={c.muted} fit>
-                  {current.tier} · {current.name}
+        </View>
+        <View style={split ? { flex: 1, paddingTop: 36 } : null}>
+          {main && (
+            <Action
+              id={current ? "continue" : "learn"}
+              onPress={() => (current ? nav("play") : learn())}
+              style={{
+                ...spread,
+                marginBottom: Math.min(height * 0.024, 25),
+                minHeight: 50,
+              }}
+            >
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <T size={modeSize} color={c.accent} fit>
+                  {current ? "continue" : "how to play"}
                 </T>
-              )}
-            </View>
-            <Icon name="next" size={modeSize * 0.81} color={c.accent} />
-          </Action>
-        )}
-        {tiers.map((t) => (
-          <Action
-            key={t}
-            id={"new-" + t}
-            label={"Play " + t}
-            onPress={() => start(deal(data, t))}
-            style={{ minHeight: Math.max(44, Math.min(64, height * 0.057)) }}
-          >
-            <T size={modeSize} fit>
-              {t}
-            </T>
-          </Action>
-        ))}
+                {current && (
+                  <T size={compact ? 15 : 17} color={c.muted} fit>
+                    {current.tier} · {current.name}
+                  </T>
+                )}
+              </View>
+              <Icon name="next" size={modeSize * 0.81} color={c.accent} />
+            </Action>
+          )}
+          {tiers.map((t) => (
+            <Action
+              key={t}
+              id={"new-" + t}
+              label={"Play " + t}
+              onPress={() => start(deal(data, t))}
+              style={{ minHeight: Math.max(44, Math.min(64, height * 0.057)) }}
+            >
+              <T size={modeSize} fit>
+                {t}
+              </T>
+            </Action>
+          ))}
+        </View>
+        {!split && <View style={{ flex: 1 }} />}
       </View>
-      <View style={{ flex: 1 }} />
+      {(!fresh || current) && (
+        <View style={{ position: "absolute", top: 0, right: 0 }}>
+          <Help go={learn} />
+        </View>
+      )}
       <View
         style={{
           ...spread,

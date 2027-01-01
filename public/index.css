@@ -1,13 +1,3 @@
-:root {
-  --color-background-root: #fbfaff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-background-root: #161520;
-  }
-}
-
 html,
 body,
 #root {
@@ -23,4 +13,41 @@ body,
   display: flex;
   flex: 1;
   background: var(--color-background-root);
+}
+:root {
+  --color-background-root: #fbfaf5;
+  -webkit-font-smoothing: antialiased;
+  text-size-adjust: 100%;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background-root: #11182b;
+  }
+}
+[role="button"],
+[role="switch"] {
+  cursor: pointer;
+}
+[role="button"][aria-disabled="true"] {
+  cursor: default;
+}
+[data-testid="board"] {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+[data-cell]:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+  z-index: 5;
+}
+[role="button"]:focus-visible,
+[role="switch"]:focus-visible {
+  outline: 2px solid var(--focus);
+  border-radius: 4px;
+}
+@media (hover: hover) {
+  [role="button"]:not([aria-disabled="true"]):hover {
+    filter: opacity(72%);
+  }
 }

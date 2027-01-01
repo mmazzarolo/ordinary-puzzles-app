@@ -1,14 +1,41 @@
-const CACHE_PREFIX = "ordinary-puzzles-app-";
+const SCOPE = self.registration.scope;
+const PATH = new URL(SCOPE).pathname;
+// CacheStorage is shared by all workers on this origin. Keep the existing
+// /play/ names, but never let a separate export retire the live game's files.
+const CACHE_PREFIX =
+  PATH === "/play/" ? "ordinary-puzzles-app-" : `ordinary-puzzles:${PATH}:`;
 const CACHE_VERSION = /* __CACHE_VERSION__ */ "development";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
-const LEGACY_CACHE_NAMES = new Set(["ordinary-puzzles-v1"]);
+const MUSIC = /* __MUSIC__ */ [];
 const PRECACHE_URLS = /* __PRECACHE_MANIFEST__ */ [];
+const FILES = new Set(
+  [...PRECACHE_URLS, ...MUSIC].map((path) => new URL(path, SCOPE).href),
+);
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)),
-  );
+  event.waitUntil(install());
 });
+
+async function install() {
+  const cache = await caches.open(CACHE_NAME);
+  // Don't mix a stale HTTP-cached index with the new hashed JS bundle.
+  await cache.addAll(
+    PRECACHE_URLS.map(
+      (path) => new Request(new URL(path, SCOPE), { cache: "reload" }),
+    ),
+  );
+  // Music filenames include a content hash. Keep unchanged tracks playable
+  // if the first launch after an update happens offline.
+  for (const path of MUSIC) {
+    try {
+      const url = new URL(path, SCOPE);
+      const saved = await caches.match(url);
+      if (saved) await cache.put(url, saved);
+    } catch {
+      break; // Music is optional, even when storage is full.
+    }
+  }
+}
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -20,7 +47,7 @@ self.addEventListener("activate", (event) => {
             .filter(
               (key) =>
                 (key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME) ||
-                LEGACY_CACHE_NAMES.has(key),
+                (PATH === "/play/" && key === "ordinary-puzzles-v1"),
             )
             .map((key) => caches.delete(key)),
         ),
@@ -31,53 +58,52 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  const url = new URL(request.url);
-
-  if (request.method !== "GET" || url.origin !== self.location.origin) {
-    return;
-  }
-
+  if (request.method !== "GET" || !request.url.startsWith(SCOPE)) return;
   if (request.mode === "navigate") {
-    event.respondWith(cachedAppShell());
-    return;
+    // Cache eviction doesn't unregister a worker. Repair a missing shell
+    // from the canonical URL, never from a player's invitation query.
+    event.respondWith(cacheFirst(SCOPE));
+  } else if (FILES.has(request.url)) {
+    event.respondWith(cacheFirst(request));
   }
-
-  event.respondWith(cacheFirst(request));
 });
 
-async function cachedAppShell() {
-  const cache = await caches.open(CACHE_NAME);
-  const response =
-    (await cache.match(new URL("./index.html", self.registration.scope))) ||
-    (await cache.match(self.registration.scope));
-  return response || Response.error();
-}
-
 async function cacheFirst(request) {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
-  if (cached) return cached;
-
-  const fetched = fetch(request)
-    .then(async (response) => {
-      await cacheSuccessfulResponse(cache, request, response);
-      return response;
-    })
-    .catch(() => undefined);
-
-  return (await fetched) || Response.error();
-}
-
-async function cacheSuccessfulResponse(cache, request, response) {
-  if (!response.ok) return;
+  let cache;
+  try {
+    cache = await caches.open(CACHE_NAME);
+    const saved = await cache.match(request);
+    if (saved) return saved;
+  } catch {
+    // Storage can become unavailable after installation.
+  }
+  const response = await fetch(request);
+  if (!response.ok || !cache) return response;
   try {
     await cache.put(request, response.clone());
   } catch {
     // Cache quota or browser policy should not break a successful response.
   }
+  return response;
 }
 
 self.addEventListener("message", (event) => {
+  if (event.data === "save-music") {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        for (const path of MUSIC) {
+          const url = new URL(path, SCOPE);
+          if (await cache.match(url)) continue;
+          try {
+            await cache.add(url);
+          } catch {
+            break;
+          }
+        }
+      })(),
+    );
+  }
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }

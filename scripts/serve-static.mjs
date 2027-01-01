@@ -20,6 +20,8 @@ const MIME_TYPES = new Map([
   [".otf", "font/otf"],
   [".png", "image/png"],
   [".wav", "audio/wav"],
+  [".woff2", "font/woff2"],
+  [".mp3", "audio/mpeg"],
 ]);
 
 function normalizePublicPath(value) {
@@ -30,7 +32,6 @@ function normalizePublicPath(value) {
 
 function stripPublicPath(pathname) {
   if (!publicPath) return pathname;
-  if (pathname === publicPath) return "/";
   if (pathname.startsWith(`${publicPath}/`)) {
     return pathname.slice(publicPath.length);
   }
@@ -105,6 +106,12 @@ const server = createServer(async (request, response) => {
   }
 
   const url = new URL(request.url, `http://127.0.0.1:${port}`);
+  if (url.pathname === publicPath) {
+    // Keep relative worker and manifest URLs under the game directory.
+    response.writeHead(308, { location: `${publicPath}/${url.search}` });
+    response.end();
+    return;
+  }
   const localPathname = stripPublicPath(url.pathname);
   if (!localPathname) {
     writeNotFound(response);
