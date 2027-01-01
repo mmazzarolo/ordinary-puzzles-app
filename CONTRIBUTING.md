@@ -1,32 +1,64 @@
 # Contributing to Ordinary Puzzles
 
-PRs are welcome. When submitting a PR, please consider the following:
-
-- We require tests and will most likely reject a PR if there are no tests.
-
-- We are using [TypeScript](https://www.typescriptlang.org/index.html) and all development should be done in TypeScript.
-
-- This project uses [Oxlint](https://oxc.rs) for linting and [Oxfmt](https://oxc.rs) for formatting. See more below.
+Pull requests are welcome. Include tests with behavior changes, use
+[TypeScript](https://www.typescriptlang.org/) for new development and run
+the checks below.
 
 ## Running Ordinary Puzzles
 
-1. Install the pinned package manager with Corepack and run `pnpm install`.
-2. Keep the private assets project at `../ordinary-puzzles-assets`, or set
-   `ORDINARY_PUZZLES_ASSETS_DIR` to its location. Build commands copy the three
-   required Averta files into the ignored `assets/fonts` paths.
-3. Run `pnpm run ios`, `pnpm run android`, or `pnpm run web`.
+Use Node.js 24 and the version of pnpm pinned in `package.json`.
+Run `pnpm install --frozen-lockfile` from the repository root.
 
-For behavioral CI without the licensed font files, set
-`ALLOW_FONT_FALLBACK=1`; release builds must not set this flag.
+### Web
 
-That's it! 🎉
+Run `ALLOW_FONT_FALLBACK=1 pnpm web` to start Expo with the bundled Inter
+font. To use the production faces, set `ORDINARY_PUZZLES_WEB_FONTS` to the
+website's `ordinary-puzzles-app-fonts` directory and run `pnpm web`.
+
+The browser entry point is [src/entry.web.js](./src/entry.web.js).
+`pnpm run export:web:play` builds the static game in `dist-web/` for the
+website's `/play/` path. Serve the folder over HTTPS or localhost. The
+website also hosts the individual invitations at `/p/<id>/`. Existing
+tabs keep their current game until they close and the service worker can
+activate an update. Saves stay on the same origin.
+
+### iOS and Android
+
+Set `ORDINARY_PUZZLES_ASSETS_DIR` to the private assets project, or keep it
+at `../ordinary-puzzles-assets`. Build commands copy the three Averta OTFs
+into the ignored `assets/fonts` directory. Run `pnpm ios` or `pnpm android`
+with a native development build installed.
+
+You can set `ALLOW_FONT_FALLBACK=1` for local checks without Averta.
+Leave it unset for release builds. Never commit the licensed fonts.
 
 ## Testing
 
-Ordinary Puzzles is being tested with [Jest](https://jestjs.io/docs/en/tutorial-react).  
-For running the tests, run `pnpm run test:watch` to test as you develop, or `pnpm run test` for a single run.
+Run `pnpm test` for a single [Jest](https://jestjs.io/) run or
+`pnpm run test:watch` while developing.
 
-The browser suite uses [Playwright](https://playwright.dev): run `pnpm run e2e`.
+### Browser tests
+
+Install the [Playwright](https://playwright.dev/) engines with
+`pnpm run e2e:install-browsers`. These commands work without private assets.
+
+```sh
+ALLOW_FONT_FALLBACK=1 pnpm run e2e:game
+ALLOW_FONT_FALLBACK=1 pnpm run e2e
+```
+
+The first command tests the production web export in Chromium, Firefox and
+WebKit. The second runs the same checks plus the classic game fixtures for
+upgrade compatibility. Use either command according to the scope of the change.
+
+To check a built site, run the following against its origin. Set
+`WITH_SITE=1` only when the host includes the individual puzzle pages.
+Choose `chromium`, `firefox` or `webkit` for `BROWSER`.
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers WITH_SITE=1 BROWSER=chromium \
+  node scripts/test-web-game.mjs https://preview-host.example/
+```
 
 ### Native tests
 
