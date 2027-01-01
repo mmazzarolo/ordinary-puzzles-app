@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.mmazzarolo.ordinarypuzzles",
-      "buildNumber": "21",
+      "buildNumber": "22",
       "supportsTablet": true,
       "associatedDomains": ["applinks:ordinarypuzzles.com"],
       "requireFullScreen": true,
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.mmazzarolo.ordinarypuzzles",
-      "versionCode": 3145744,
+      "versionCode": 3145746,
       "allowBackup": true,
       "intentFilters": [
         {
