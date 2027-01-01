@@ -7,6 +7,12 @@
     "production": {
       "distribution": "store"
     },
+    "ios-web-handoff": {
+      "extends": "production",
+      "env": {
+        "IOS_WEB_HANDOFF": "1"
+      }
+    },
     "beta": {
       "extends": "production",
       "env": {

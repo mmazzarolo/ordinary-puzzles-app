@@ -22,3 +22,12 @@ The sharing tests exercise duplicate titles, unsupported links, saved drafts, un
 The Maestro flow `.maestro/review/share-2.yaml` clears app data. Use a disposable portrait simulator or emulator and set `ORDINARY_TEST_ID` to the installed test package. The swipe starts at the 4 on the first small board. The flow verifies a blocked drag, two distinct boards named calm circle, and a restart with an interrupted game.
 
 For signed builds also open a real HTTPS link from another app with Ordinary Puzzles closed and again while playing. Check the browser fallback on a device without the game.
+
+## iOS signing
+
+The production profile uses Universal Links. If the distribution profile
+does not include Associated Domains, use the `ios-web-handoff` profile for
+iOS. It still shares HTTPS links. The recipient can play on the website
+or use **Open in app** to launch the same puzzle via the registered scheme.
+Android App Links are unchanged. Rebuild with `production` and an updated
+provisioning profile to open links directly on iOS.
