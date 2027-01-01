@@ -23,6 +23,7 @@ export function unlock() {
   }
 }
 export async function setAudioModeAsync() {
+  if (!window.AudioContext && !window.webkitAudioContext) return false;
   return activated;
 }
 
@@ -53,6 +54,7 @@ export function createAudioPlayer(source) {
   // wait on a network round trip. Music loads one track at a time.
   if (url.endsWith(".wav")) load();
   function stop() {
+    window.removeEventListener("online", play);
     if (!current) return;
     current.onended = null;
     current.stop();
@@ -63,11 +65,15 @@ export function createAudioPlayer(source) {
     if (active || removed) return;
     active = true;
     buffer ??= await load();
+    if (!active || removed || current) return;
     if (!buffer) {
       active = false;
+      // The offline shell can be ready before the first track is cached.
+      // Retry that track on reconnect, never a delayed tap or solve cue.
+      if (url.endsWith(".mp3"))
+        window.addEventListener("online", play, { once: true });
       return;
     }
-    if (!active || removed || current) return;
     const source = context.createBufferSource();
     current = source;
     source.buffer = buffer;

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 export const hasHaptics =
   !!navigator.vibrate && matchMedia("(any-pointer:coarse)").matches;
 
-export function useBrowser({ route, modal, back, c, p }) {
+export function useBrowser({ route, modal, lesson, back, c, p }) {
   const onBack = useRef(back);
   useEffect(() => {
     onBack.current = back;
@@ -35,20 +35,22 @@ export function useBrowser({ route, modal, back, c, p }) {
   }, []);
   useEffect(() => {
     if (location.protocol === "file:") return;
-    // One marker is enough. Back follows the same route transitions as
-    // Android, including nested practice and replay screens.
+    // Re-arm the marker even when Back changes just the lesson number
+    // and leaves the user on the same practice screen.
     const inside = route !== "home" || !!modal;
     if (inside && !history.state?.game) history.pushState({ game: true }, "");
     if (!inside && history.state?.game) history.back();
-  }, [route, modal]);
+  }, [route, modal, lesson]);
   useEffect(() => {
     function escape(e) {
       if (
         e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
         !modal &&
         route !== "home" &&
-        e.target.tagName !== "INPUT" &&
-        !e.target.hasAttribute("data-cell")
+        !e.target.isContentEditable &&
+        !e.target.closest?.("input, textarea, select, [data-cell]")
       )
         onBack.current();
     }

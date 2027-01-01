@@ -14,10 +14,27 @@ export default function PulseView({ keyInput, onBoardKey, web }) {
   );
   useEffect(() => {
     function key(e) {
-      if (!keyInput || e.metaKey || e.altKey || e.ctrlKey) return;
+      if (
+        !keyInput ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.metaKey ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.target.isContentEditable ||
+        e.target.closest?.("input, textarea, select")
+      )
+        return;
       const k = e.key.toLowerCase();
       const index = e.target?.dataset?.cell;
       if (index === undefined && k !== "z") return;
+      // Escape clears the preview. Keep the roving tab stop on the square
+      // which still has DOM focus so Tab returns to the same position.
+      if (k === "escape") {
+        e.preventDefault();
+        cancel();
+        return;
+      }
       // Gesture Handler also maps Space/Enter to a pointer at the board
       // centre. Handle keyboard selection only once, on the focused cell.
       if (index !== undefined && (k === "enter" || k === " ")) {
@@ -31,7 +48,6 @@ export default function PulseView({ keyInput, onBoardKey, web }) {
         arrowdown: "down",
         arrowleft: "left",
         arrowright: "right",
-        escape: "escape",
         z: "z",
         x: "x",
       }[k];

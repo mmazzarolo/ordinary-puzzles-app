@@ -127,7 +127,7 @@ async function drag(i, j, release = true) {
 }
 async function fit() {
   const dimensions = await page.evaluate(() => {
-    const { width, height, top, bottom } = document
+    const { width, height, top, bottom, left, right } = document
       .querySelector('[data-testid="board"]')
       .getBoundingClientRect();
     return {
@@ -135,6 +135,8 @@ async function fit() {
       height,
       top,
       bottom,
+      inside:
+        left >= -1 && right <= innerWidth + 1 && bottom <= innerHeight + 1,
       overflow: Math.max(
         document.body.scrollWidth - innerWidth,
         document.body.scrollHeight - innerHeight,
@@ -145,6 +147,7 @@ async function fit() {
     dimensions.width > 100 &&
       dimensions.height > 60 &&
       dimensions.top >= 0 &&
+      dimensions.inside &&
       dimensions.overflow <= 1,
     JSON.stringify(dimensions),
   );
@@ -187,6 +190,16 @@ try {
   await p.goto(url);
   await wait("[data-testid=learn]");
   await click("[data-testid=learn]");
+  // Back from lesson two must step through practice before leaving it.
+  await wait("[data-testid=board]");
+  await drag(7, 4);
+  await click("[data-testid=next]");
+  await wait('[data-testid=lesson-title]:has-text("To be valid")');
+  await p.goBack();
+  await wait('[data-testid=lesson-title]:has-text("Welcome")');
+  await p.waitForFunction(() => history.state?.game);
+  await p.goBack();
+  await click("[data-testid=learn]");
   const tutorial = ["0", "62", "751", "1", "2", "255", "42001"];
   for (const [index, code] of tutorial.entries()) {
     await wait("[data-testid=board]");
@@ -221,7 +234,13 @@ try {
   assert.deepEqual((await p.evaluate(latest)).draft.paths[1], [1, 7, 13, 19]);
   await click("[data-testid=undo]");
   await p.locator(cell(1)).focus();
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("Escape");
+  await wait("[data-cell='2'][tabindex='0']:focus");
+  assert.equal(await p.locator("[data-cell][tabindex='0']").count(), 1);
+  await p.keyboard.press("ArrowLeft");
   await p.keyboard.press("Enter");
+  await wait('[data-testid=hint][aria-live=polite]:has-text("1 of 4 squares")');
   await p.keyboard.press("ArrowRight");
   await p.keyboard.press("Space");
   assert.deepEqual((await p.evaluate(latest)).draft.paths[1], [1, 2]);
@@ -294,6 +313,9 @@ try {
   await p.getByRole("switch", { name: "music" }).click();
   await p.waitForFunction(() => window.sounds.some((t) => t > 10));
   await click("[data-testid=classic]");
+  await click("[data-testid=practice]");
+  await wait('[data-testid=hint]:has-text("Lift your finger")');
+  await click("[data-testid=close]");
   await click("[data-testid=back]");
   console.log(
     engine,
@@ -394,6 +416,9 @@ try {
   assert.equal(before.draft.history.length, 1);
   if (process.env.WITH_SITE === "1") {
     await phone.goto(origin + "/p/" + first.id + "/");
+    // Draw in reverse clue order to catch a handoff that loses chronology.
+    await phone.tap("[data-index='4']");
+    await phone.tap("[data-index='5']");
     await phone.tap("[data-index='1']");
     await phone.tap("[data-index='3']");
     await click(".full-game");
@@ -406,13 +431,17 @@ try {
           JSON.stringify({
             paths: {
               1: [1, 2, 3],
-              4: [4],
+              4: [4, 5],
               10: [10],
               21: [21],
               23: [23],
               47: [47],
               51: [51],
             },
+            history: [
+              { o: 4, before: [4] },
+              { o: 1, before: [1] },
+            ],
           }),
         ),
       first.id,
@@ -422,7 +451,12 @@ try {
   await wait("[data-testid=board]");
   const shared = await phone.evaluate(latest);
   assert.deepEqual(shared.draft.paths[1], [1, 2, 3]);
+  assert.deepEqual(shared.draft.paths[4], [4, 5]);
   assert.equal(shared.paused[0].id, suspended);
+  await click("[data-testid=undo]");
+  const afterUndo = (await phone.evaluate(latest)).draft;
+  assert.deepEqual(afterUndo.paths[1], [1]);
+  assert.deepEqual(afterUndo.paths[4], [4, 5]);
   await click("[data-testid=home]");
   await click("[data-testid=progress]");
   await click("[data-testid=resume-" + suspended + "]");
