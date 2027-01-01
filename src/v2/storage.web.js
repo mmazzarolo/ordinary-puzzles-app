@@ -1,7 +1,7 @@
 import { openJournal, slots } from "./journal";
 import { known, decode, byId } from "./catalog";
 import { edit, openPuzzle } from "./game";
-import { solved } from "./rules";
+import { legal, solved } from "./rules";
 
 // Old keys are read-only. Detect another tab saving even if its storage
 // event hasn't arrived yet, and never write an older snapshot over it.
@@ -33,6 +33,7 @@ async function read() {
     };
   }
   const seen = new Map();
+  let watched = slots;
   let stale = false;
   const journal = await openJournal({
     getItem(key) {
@@ -41,21 +42,19 @@ async function read() {
       return value;
     },
     setItem(key, value) {
-      if (slots.some((k) => seen.get(k) !== store.getItem(k))) stale = true;
+      if (watched.some((k) => seen.get(k) !== store.getItem(k))) stale = true;
       if (stale) throw Error("Game changed in another tab");
       store.setItem(key, value);
       seen.set(key, value);
+      watched = slots;
     },
   });
   const first = slots.every((key) => seen.get(key) === null);
   if (first) {
+    // A still-open classic game may save after migration but before our
+    // first checkpoint. After that checkpoint only the journal is used.
+    watched = [...seen.keys()];
     const prefs = journal.data.prefs;
-    try {
-      const previous = JSON.parse(seen.get("completedPuzzles"));
-      if (previous?.tutorial?.length) journal.data.tutorialComplete = true;
-    } catch {
-      /* Optional, independent tutorial flag. */
-    }
     try {
       const home = JSON.parse(store.getItem("ordinary/home/theme"));
       if (["cobalt", "poppy", "grove", "ordinary"].includes(home?.palette))
@@ -67,6 +66,42 @@ async function read() {
     }
   }
   return { ...journal, changed: () => stale };
+}
+
+// Shared pages store only the previous path for each move. Walk backwards
+// to reconstruct the actual Undo order, falling back to the validated
+// positions if the history is missing or damaged.
+function withHistory(board, draft, source) {
+  if (!Array.isArray(source) || !source.length) return draft;
+  const paths = { ...draft.paths };
+  const history = [];
+  let removals = 0;
+  for (const move of source.slice(-500).reverse()) {
+    const { o, before } = move || {};
+    if (
+      !Number.isInteger(o) ||
+      !legal(board, paths, o, before) ||
+      before.length > +board.raw[o]
+    )
+      return draft;
+    const after = paths[o];
+    if (
+      before.length === after.length &&
+      before.every((v, i) => v === after[i])
+    )
+      return draft;
+    paths[o] = before;
+    // No earlier move on an unfinished shared board can already have won.
+    if (solved(board, paths)) return draft;
+    if (before.length > 1 && after.length === 1) removals++;
+    history.push({ o, before, after });
+  }
+  return {
+    ...draft,
+    history: history.reverse(),
+    moves: history.length,
+    removals,
+  };
 }
 
 // A shared puzzle can be continued in the full game. Never import over an
@@ -83,14 +118,20 @@ export function fromLink(data, id) {
     let draft = next.draft;
     for (const { i } of board.lines) {
       const path = source.paths[i];
-      if (!Array.isArray(path) || path.length > +board.raw[i]) return next;
+      if (
+        !Array.isArray(path) ||
+        !path.includes(i) ||
+        path.length > +board.raw[i]
+      )
+        return next;
       if (path.length > 1) {
         const updated = edit(board, draft, { o: i, path });
         if (updated === draft) return next;
         draft = updated;
       }
     }
-    if (!solved(board, draft.paths)) return { ...next, draft };
+    if (!solved(board, draft.paths))
+      return { ...next, draft: withHistory(board, draft, source.history) };
   } catch {
     /* A broken invitation never blocks starting the clean board. */
   }
