@@ -330,9 +330,13 @@ try {
     assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1, 2, 3]);
     await phone.tap("[data-testid=undo]");
     await session.detach();
+    await wait("[data-testid=undo][aria-disabled=true]");
+    assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1]);
   }
   await point(1, true);
+  await wait('[data-testid=hint]:has-text("1 of 4 squares")');
   await point(3, true);
+  await wait("[data-testid=undo]:not([aria-disabled=true])");
   assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1, 2, 3]);
   await point(1, true);
   assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1]);

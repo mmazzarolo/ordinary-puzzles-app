@@ -22,6 +22,9 @@ import { at, box, start, update, solved } from "./rules";
 import { digitStyle, useKit } from "./ui";
 
 const abs = { position: "absolute" };
+// In a browser the next pointerdown can arrive before passive effects
+// run. Apply an undo to the gesture state before painting the new board.
+const useDraftSync = Platform.OS === "web" ? React.useLayoutEffect : useEffect;
 
 function place(p, w, s) {
   "worklet";
@@ -242,7 +245,7 @@ export default function Board({
       if (list[k].length === +raw[k]) for (const i of list[k]) map[i] = +k;
     return map;
   });
-  useEffect(() => {
+  useDraftSync(() => {
     if (revision > local.value.revision) {
       selected.value = null;
       active.value = null;
