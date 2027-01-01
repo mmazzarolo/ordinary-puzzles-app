@@ -226,7 +226,12 @@ try {
   await wait("[data-testid=board]");
   await p.waitForFunction(() => window.screenLocks === 1);
   assert.equal((await p.evaluate(latest)).draft.id, first.id);
-  await drag(1, 5);
+  // Keep dragging past the grid and across the puzzle title. WebKit
+  // used to select text here, leaving a highlight after pointer-up.
+  await drag(1, 5, false);
+  await p.mouse.move(p.viewportSize().width - 3, 3, { steps: 10 });
+  await p.mouse.up();
+  assert.equal(await p.evaluate(() => window.getSelection().toString()), "");
   assert.deepEqual((await p.evaluate(latest)).draft.paths[1], [1, 2, 3]);
   await point(1);
   assert.deepEqual((await p.evaluate(latest)).draft.paths[1], [1]);
