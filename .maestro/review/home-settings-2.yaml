@@ -1,0 +1,149 @@
+# Use a disposable device. This flow clears the app's local data.
+appId: ${ORDINARY_TEST_ID}
+name: Home help, palette and audio preferences
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: learn
+- assertNotVisible:
+    id: help
+- tapOn:
+    id: new-small
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: home
+- assertVisible:
+    id: continue
+- takeScreenshot: home-after
+- tapOn:
+    id: help
+- assertVisible: "Welcome to Ordinary Puzzles.*"
+- tapOn:
+    id: close
+- tapOn:
+    id: settings
+- assertVisible:
+    id: volume-4
+    selected: false
+- assertVisible:
+    id: volume-3
+    selected: true
+- assertVisible:
+    id: music-volume-2
+    selected: true
+- takeScreenshot: settings-after
+- tapOn:
+    id: sound
+- tapOn:
+    id: music
+- assertVisible:
+    id: music-volume-2
+    selected: false
+- tapOn:
+    id: music
+- assertVisible:
+    id: music-volume-2
+    selected: true
+# A level unmutes immediately, without first tapping the switch.
+- tapOn:
+    id: volume-1
+- assertVisible:
+    id: volume-1
+    selected: true
+- tapOn:
+    id: volume-5
+- assertVisible:
+    id: volume-5
+    selected: true
+- tapOn:
+    id: volume-4
+- assertVisible:
+    id: volume-4
+    selected: true
+- assertVisible:
+    id: music-volume-2
+    selected: true
+- takeScreenshot: volume
+- tapOn:
+    id: music-volume-3
+- tapOn:
+    id: music
+- assertVisible:
+    id: music-volume-3
+    selected: false
+- tapOn:
+    id: sound
+- assertVisible:
+    id: volume-4
+    selected: false
+- tapOn:
+    id: light-night
+- tapOn:
+    id: palette-grove
+- tapOn:
+    id: back
+- stopApp
+- launchApp
+- tapOn:
+    id: settings
+- assertVisible:
+    id: palette-grove
+    selected: true
+- tapOn:
+    id: sound
+- assertVisible:
+    id: volume-4
+    selected: true
+- assertVisible:
+    id: music-volume-3
+    selected: false
+- tapOn:
+    id: music
+- assertVisible:
+    id: music-volume-3
+    selected: true
+- takeScreenshot: night
+- tapOn:
+    id: music-volume-2
+- tapOn:
+    id: volume-3
+- takeScreenshot: mix
+- tapOn:
+    id: music
+- tapOn:
+    id: sound
+- tapOn:
+    id: palette-cobalt
+- tapOn:
+    id: light-day
+- tapOn:
+    id: back
+- tapOn:
+    id: continue
+- takeScreenshot: board
+- tapOn:
+    id: help
+- assertVisible:
+    id: practice
+- tapOn:
+    id: dismiss
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: home

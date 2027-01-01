@@ -1,0 +1,80 @@
+# Run only against an isolated review simulator with the test bundle ID.
+appId: com.mmazzarolo.ordinaryreviewtwo
+name: Review 2.0 persistence, navigation and settings
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "learn"
+- assertNotVisible:
+    id: "continue"
+- tapOn:
+    id: "new-small"
+- assertVisible:
+    id: "board"
+- tapOn:
+    id: "help"
+- tapOn:
+    id: "practice"
+- assertVisible: "Welcome to Ordinary Puzzles.*"
+- tapOn:
+    id: "close"
+- assertVisible:
+    id: "puzzle-name"
+- tapOn:
+    id: "home"
+- tapOn:
+    id: "settings"
+- tapOn:
+    id: "palette-poppy"
+- tapOn:
+    id: "light-night"
+- tapOn:
+    id: "reduce"
+- tapOn:
+    id: "haptics"
+- tapOn:
+    id: "classic"
+- tapOn:
+    id: "back"
+- stopApp
+- launchApp
+- assertVisible:
+    id: "continue"
+- tapOn:
+    id: "settings"
+- assertVisible: "input, classic drag"
+- tapOn:
+    id: "back"
+- tapOn:
+    id: "continue"
+- assertVisible:
+    id: "board"
+- tapOn:
+    id: "home"
+- tapOn:
+    id: "new-medium"
+- assertVisible: "medium"
+- tapOn:
+    id: "home"
+- tapOn:
+    id: "new-large"
+- assertVisible: "large"
+- tapOn:
+    id: "home"
+- tapOn:
+    id: "new-extraordinary"
+- assertVisible: "extraordinary"
+- tapOn:
+    id: "home"
+- tapOn:
+    id: "progress"
+- tapOn:
+    id: "library-small"
+- assertVisible: "No small puzzles solved.*"
+- tapOn:
+    id: "back"
+- tapOn:
+    id: "back"
+- assertVisible:
+    id: "continue"

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#fbfaf5" />
+    <meta name="robots" content="noindex" />
+    <meta
+      name="description"
+      content="Play this {{tier}} puzzle from Ordinary Puzzles in your browser."
+    />
+    <title>{{name}} · {{tier}} · Ordinary Puzzles</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml;base64,{{icon}}"
+    />
+    <link rel="canonical" href="https://ordinarypuzzles.com/p/{{id}}/" />
+    <link rel="stylesheet" href="../game.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="https://ordinarypuzzles.com/"
+          >Ordinary Puzzles<span>.</span></a
+        >
+        <a class="app" href="ordinarypuzzles://p/{{id}}/">open in app ↗</a>
+      </header>
+      <section aria-label="Puzzle">
+        <div class="intro">
+          <div>
+            <div class="size">{{tier}}</div>
+            <h1>{{name}}<span>.</span></h1>
+          </div>
+          <button id="help" aria-label="How to play">?</button>
+        </div>
+        <div class="board-space">
+          <div
+            id="board"
+            role="group"
+            aria-label="Puzzle board"
+            aria-describedby="hint"
+          ></div>
+        </div>
+        <div class="controls">
+          <p id="hint" role="status">Drag, or tap a number and then an end.</p>
+          <div class="actions">
+            <button id="undo" disabled>↶&nbsp; undo</button>
+            <button id="replay" hidden>play again</button>
+            <button id="share">share puzzle</button>
+          </div>
+        </div>
+      </section>
+      <noscript>Turn on JavaScript to play this puzzle.</noscript>
+    </main>
+    <dialog aria-labelledby="rules">
+      <form method="dialog"><button aria-label="Close">×</button></form>
+      <h2 id="rules">how to play<span>.</span></h2>
+      <p>
+        Give each number a straight line that long, counting the number itself.
+        Cover every dot without crossing lines. Blank squares can stay empty.
+      </p>
+      <p>
+        Drag from a number, or tap it and then an endpoint. Start from the
+        number again to grow the other end. Tap the number twice to erase.
+      </p>
+      <p>
+        With a keyboard, use the arrows to move and space to choose. X erases, Z
+        undoes and Escape cancels.
+      </p>
+    </dialog>
+    <script id="puzzle" type="application/json">
+      {{puzzle}}
+    </script>
+    <script type="module" src="../game.js"></script>
+  </body>
+</html>

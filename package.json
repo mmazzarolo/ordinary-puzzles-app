@@ -1,6 +1,6 @@
 {
   "name": "ordinary-puzzles",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Minimalistic puzzle game inspired by Picross and Sudoku.",
   "author": "Mazzarolo Matteo",
@@ -11,6 +11,8 @@
     "android": "pnpm run prepare:fonts && expo start --android",
     "ios": "pnpm run prepare:fonts && expo start --ios",
     "web": "pnpm run prepare:fonts && expo start --web",
+    "test:shared": "node scripts/share-smoke.mjs",
+    "export:shared": "node scripts/build-share-pages.mjs",
     "export:web": "pnpm run prepare:fonts && EXPO_PUBLIC_E2E_AUTO_SOLVE=0 expo export --clear --platform web --output-dir dist-web && node scripts/patch-web-export.mjs",
     "export:web:e2e": "pnpm run prepare:fonts && expo export --clear --platform web --output-dir dist-web-e2e && WEB_OUTPUT_DIR=dist-web-e2e node scripts/patch-web-export.mjs",
     "export:web:play": "WEB_PUBLIC_PATH=/play pnpm run export:web",
@@ -65,8 +67,11 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.2",
+    "react-native-gesture-handler": "~2.32.0",
+    "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-web": "~0.21.0",
+    "react-native-worklets": "0.10.1",
     "tinycolor2": "^1.6.0"
   },
   "devDependencies": {
@@ -126,6 +131,11 @@
     "linux": {
       "target": "deb",
       "category": "Games"
+    }
+  },
+  "expo": {
+    "autolinking": {
+      "nativeModulesDir": "./modules"
     }
   }
 }

@@ -1,0 +1,51 @@
+# Only use isolated test devices. Supply the test package for the platform.
+appId: ${ORDINARY_TEST_ID}
+name: Shared puzzle, paused draft and name lookup
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "new-small"
+- assertVisible: "quire.*"
+- swipe:
+    start: "28%, 23%"
+    end: "86%, 23%"
+    duration: 460
+- assertVisible: "3 of 4 squares"
+- openLink: "ordinarypuzzles://p/91dda0837710/"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- assertVisible: "calm circle.*"
+- assertVisible: "medium"
+- tapOn:
+    id: "help"
+- assertVisible:
+    id: "share-puzzle"
+- tapOn:
+    id: "dismiss"
+- stopApp
+- launchApp
+- tapOn:
+    id: "progress"
+- tapOn:
+    id: "resume-e9c2882a25e2"
+- assertVisible: "3 of 4 squares"
+- tapOn:
+    id: "undo"
+- assertNotVisible: "3 of 4 squares"
+- tapOn:
+    id: "home"
+- tapOn:
+    id: "progress"
+- tapOn:
+    id: "library-small"
+- tapOn:
+    id: "search"
+- inputText: "calm circle"
+- tapOn:
+    id: "play-ecf9966f67f3"
+- assertVisible: "calm circle.*"
+- assertVisible: "small"

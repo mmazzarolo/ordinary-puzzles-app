@@ -32,7 +32,7 @@ const createPlayer = (id: SoundEffectId) => {
 };
 
 export const initializeAudio = async () => {
-  if (Platform.OS !== "ios") return;
+  if (Platform.OS !== "ios" && Platform.OS !== "android") return;
   initializationPromise =
     initializationPromise ||
     (async () => {
@@ -53,12 +53,13 @@ export const initializeAudio = async () => {
   return initializationPromise;
 };
 
-export const playSound = async (id: SoundEffectId) => {
-  if (Platform.OS !== "ios") return;
+export const playSound = async (id: SoundEffectId, volume?: number) => {
+  if (Platform.OS !== "ios" && Platform.OS !== "android") return;
   const soundEffect = soundEffects[id];
   try {
+    if (!soundEffect.player) await initializeAudio();
     const player = soundEffect.player || createPlayer(id);
-    player.volume = soundEffect.volume;
+    player.volume = volume ?? soundEffect.volume;
     await player.seekTo(0);
     player.play();
   } catch (error) {

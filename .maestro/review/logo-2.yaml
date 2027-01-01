@@ -1,0 +1,51 @@
+# Isolated test devices only. Supply the test package for the platform.
+appId: ${ORDINARY_TEST_ID}
+name: Ink logo, reduced motion and home shortcuts
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "learn"
+- tapOn:
+    id: "home-logo"
+- waitForAnimationToEnd
+- takeScreenshot: duck
+- tapOn:
+    id: "home-logo"
+- waitForAnimationToEnd
+- takeScreenshot: rabbit
+- assertVisible:
+    id: "learn"
+- tapOn:
+    id: "settings"
+- tapOn:
+    id: "light-night"
+- tapOn:
+    id: "reduce"
+- tapOn:
+    id: "back"
+- tapOn:
+    id: "new-small"
+- assertVisible:
+    id: "board"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "home"
+- tapOn:
+    id: "home-logo"
+- tapOn:
+    id: "home-logo"
+- takeScreenshot: reduced-motion
+- tapOn:
+    id: "continue"
+- assertVisible: "quire.*"
+- assertVisible:
+    id: "board"
