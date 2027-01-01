@@ -75,6 +75,16 @@ async function open(width = 1280, height = 800) {
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: (s) => (window.shared = s) },
     });
+    window.screenLocks = 0;
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        async request(kind) {
+          if (kind !== "screen") throw Error("Unexpected lock type");
+          window.screenLocks++;
+          return { release: () => window.screenLocks-- };
+        },
+      },
+    });
     window.sounds = [];
     const prototype = window.AudioBufferSourceNode?.prototype;
     if (prototype) {
@@ -201,6 +211,7 @@ try {
   console.log(engine, "seven lessons and Web Audio playback");
   await click("[data-testid=new-small]");
   await wait("[data-testid=board]");
+  await p.waitForFunction(() => window.screenLocks === 1);
   assert.equal((await p.evaluate(latest)).draft.id, first.id);
   await drag(1, 5);
   assert.deepEqual((await p.evaluate(latest)).draft.paths[1], [1, 2, 3]);
@@ -230,6 +241,7 @@ try {
   await click("[data-testid=close]");
   await wait("[data-testid=board]");
   await click("[data-testid=home]");
+  await p.waitForFunction(() => window.screenLocks === 0);
   await click("[data-testid=new-large]");
   await wait("[data-testid=keep]");
   await click("[data-testid=keep]");
@@ -303,17 +315,19 @@ try {
   console.log(engine, "solved a new puzzle of every size");
   await p.close();
 
-  const phone = await open(320, 568);
-  await phone.goto(url);
-  await phone.tap("[data-testid=new-small]");
-  await wait("[data-testid=board]");
   if (engine === "chromium") {
-    // Exercise real touch capture, cancellation and clamping, independent
-    // of the mouse and click paths used for the rest of the catalog.
-    const session = await phone.context().newCDPSession(phone);
+    // Keep raw CDP streams, including a forced touchCancel, independent
+    // of Playwright's own touchscreen session.
+    const dragPage = await open(320, 568);
+    await dragPage.goto(url);
+    await dragPage.tap("[data-testid=new-small]");
+    await wait("[data-testid=board]");
+    const session = await dragPage.context().newCDPSession(dragPage);
     async function touch(type, index) {
       const r =
-        index == null ? null : await phone.locator(cell(index)).boundingBox();
+        index == null
+          ? null
+          : await dragPage.locator(cell(index)).boundingBox();
       const touchPoints = r
         ? [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }]
         : [];
@@ -322,17 +336,22 @@ try {
     await touch("touchStart", 1);
     await touch("touchMove", 5);
     await touch("touchCancel");
-    assert.equal((await phone.evaluate(latest)).draft.moves, 0);
+    assert.equal((await dragPage.evaluate(latest)).draft.moves, 0);
     await touch("touchStart", 1);
     await touch("touchMove", 5);
     await touch("touchEnd");
     await wait("[data-testid=undo]:not([aria-disabled=true])");
-    assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1, 2, 3]);
-    await phone.tap("[data-testid=undo]");
+    assert.deepEqual(
+      (await dragPage.evaluate(latest)).draft.paths[1],
+      [1, 2, 3],
+    );
     await session.detach();
-    await wait("[data-testid=undo][aria-disabled=true]");
-    assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1]);
+    await dragPage.close();
   }
+  const phone = await open(320, 568);
+  await phone.goto(url);
+  await phone.tap("[data-testid=new-small]");
+  await wait("[data-testid=board]");
   await point(1, true);
   await wait('[data-testid=hint]:has-text("1 of 4 squares")');
   await point(3, true);
@@ -341,6 +360,15 @@ try {
   await point(1, true);
   assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1]);
   await phone.tap("[data-testid=undo]");
+  await wait('[data-testid=hint]:has-text("3 of 4 squares")');
+  assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1, 2, 3]);
+  await phone.tap("[data-testid=undo]");
+  await wait("[data-testid=undo][aria-disabled=true]");
+  assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1]);
+  await point(1, true);
+  await point(3, true);
+  await wait("[data-testid=undo]:not([aria-disabled=true])");
+  assert.deepEqual((await phone.evaluate(latest)).draft.paths[1], [1, 2, 3]);
   await phone.tap("[data-testid=home]");
   await phone.tap("[data-testid=new-extraordinary]");
   await phone.tap("[data-testid=replace]");
