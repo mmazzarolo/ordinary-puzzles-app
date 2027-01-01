@@ -97,6 +97,10 @@ tags:
     id: back
 - stopApp
 - launchApp
+- extendedWaitUntil:
+    visible:
+      id: settings
+    timeout: 45000
 - tapOn:
     id: settings
 - assertVisible:

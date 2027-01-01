@@ -90,8 +90,11 @@ tags:
     end: "86%, 24%"
     duration: 440
 - assertVisible: "3 of 4 squares"
+# Android also exposes the launcher's Home button under the ID "home".
+# Match the in-game button's lowercase accessibility label exactly.
 - tapOn:
     id: home
+    text: "(?-i:^home$)"
 - tapOn:
     id: new-medium
 - assertVisible: "start a new puzzle[?]"
@@ -106,6 +109,7 @@ tags:
 - assertVisible: "3 of 4 squares"
 - tapOn:
     id: home
+    text: "(?-i:^home$)"
 - tapOn:
     id: new-medium
 - tapOn:

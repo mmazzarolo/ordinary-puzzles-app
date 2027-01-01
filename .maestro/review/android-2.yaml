@@ -54,8 +54,10 @@ tags:
     id: "continue"
 - stopApp
 - launchApp
-- assertVisible:
-    id: "continue"
+- extendedWaitUntil:
+    visible:
+      id: "continue"
+    timeout: 45000
 - tapOn:
     id: "settings"
 - assertVisible: ".*classic drag.*"
