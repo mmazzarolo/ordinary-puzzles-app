@@ -9,6 +9,7 @@ body,
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: contain;
   touch-action: manipulation;
+  -webkit-user-select: none;
   user-select: none;
   display: flex;
   flex: 1;
@@ -34,6 +35,7 @@ body,
 [data-testid="board"] {
   touch-action: none;
   -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 [data-cell]:focus-visible {
