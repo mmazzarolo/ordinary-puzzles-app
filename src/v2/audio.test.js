@@ -140,6 +140,36 @@ test("one music player retains its position through music and effects changes", 
   expect(music.remove).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  ["muted", { ...on, musicVolume: 0 }, true],
+  ["in the background", on, false],
+])("native auto-resume stays silent while %s", async (_, prefs, active) => {
+  const audio = createGameAudio();
+  await audio.sync(on, true);
+  const [music] = players();
+  const status = music.addListener.mock.calls[0][1];
+  const levelsAtPause = [];
+  music.pause.mockImplementation(() => levelsAtPause.push(music.volume));
+  // An unplug or interruption can cause Expo to remember the player for
+  // a later native resume, independently of our own pause.
+  status({ playing: false });
+  await audio.sync(prefs, active);
+  expect(levelsAtPause).toEqual([0]);
+  status({ playing: true });
+  expect(levelsAtPause).toEqual([0, 0]);
+  expect(music.play).toHaveBeenCalledTimes(1);
+  expect(music.volume).toBe(0);
+
+  await audio.sync(on, true);
+  status({ playing: true });
+  expect(music.volume).toBeCloseTo(0.21);
+  expect(music.play).toHaveBeenCalledTimes(2);
+  expect(music.pause).toHaveBeenCalledTimes(2);
+  expect(music.seekTo).not.toHaveBeenCalled();
+  expect(music.remove).not.toHaveBeenCalled();
+  audio.release();
+});
+
 test("backgrounding during startup cannot start a late effect or music", async () => {
   let finish;
   setAudioModeAsync.mockReturnValueOnce(
@@ -237,6 +267,7 @@ describe("music follows fresh puzzles", () => {
     const [p] = tracks();
     await finish(p);
     await finish(p);
+    expect(p.volume).toBe(0);
     jest.advanceTimersByTime(2000);
     await audio.play("tap");
     expect(players().some((x) => x !== p && x.play.mock.calls.length)).toBe(
@@ -245,6 +276,8 @@ describe("music follows fresh puzzles", () => {
     await audio.sync(on, false);
     jest.advanceTimersByTime(100000);
     await audio.sync(on, true);
+    p.addListener.mock.calls[0][1]({ playing: true });
+    expect(p.volume).toBe(0);
     jest.advanceTimersByTime(3999);
     expect(p.play).toHaveBeenCalledTimes(2);
     jest.advanceTimersByTime(1);
@@ -317,6 +350,10 @@ describe("music follows fresh puzzles", () => {
     audio.newPuzzle();
     jest.advanceTimersByTime(400);
     await audio.sync(muted, true);
+    expect(p.volume).toBe(0);
+    p.addListener.mock.calls[0][1]({ playing: true });
+    expect(p.volume).toBe(0);
+    expect(jest.getTimerCount()).toBe(0);
     jest.advanceTimersByTime(20000);
     expect(tracks()).toHaveLength(1);
     await audio.sync({ ...musicOnly, musicVolume: 4 }, true);
@@ -325,6 +362,18 @@ describe("music follows fresh puzzles", () => {
     expect(tracks()).toHaveLength(1);
     jest.advanceTimersByTime(1);
     expect(tracks()).toHaveLength(2);
+    const second = tracks()[1];
+    jest.advanceTimersByTime(600);
+    expect(second.volume).toBeCloseTo(0.57 * 0.4);
+    await audio.sync(on, false);
+    second.addListener.mock.calls[0][1]({ playing: true });
+    jest.advanceTimersByTime(5000);
+    expect(second.volume).toBe(0);
+    await audio.sync(on, true);
+    expect(second.volume).toBeCloseTo(0.21 * 0.4);
+    expect(second.seekTo).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(900);
+    expect(second.volume).toBeCloseTo(0.21);
     audio.release();
     jest.advanceTimersByTime(30000);
     expect(jest.getTimerCount()).toBe(0);

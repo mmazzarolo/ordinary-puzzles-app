@@ -62,10 +62,7 @@ export function findPuzzles(solved, tier, query) {
   const done = new Set(solved);
   const matches = !query.trim()
     ? []
-    : available[tier].filter(
-        (id) =>
-          !done.has(id) && byId[id].name.includes(query.trim().toLowerCase()),
-      );
+    : searchPrints(available[tier], query).filter((id) => !done.has(id));
   return { solved: searchPrints(solved, query), matches };
 }
 
@@ -175,3 +172,19 @@ export const farewell = {
   title: "That’s it!",
   copy: "You should be good to go now.",
 };
+
+// VoiceOver and TalkBack use the board's two-step selection even when
+// the player's usual touch preference is classic drag.
+export function practiceInstructions(index, classic, reader) {
+  const item = lessons[index];
+  if (index !== 0) return item;
+  if (reader)
+    return {
+      ...item,
+      copy: "Choose the 4, then choose the first square in its row.",
+      hint: "Both squares are in row 2.",
+    };
+  if (classic)
+    return { ...item, hint: "Lift your finger on the far left of the row." };
+  return item;
+}

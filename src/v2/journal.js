@@ -19,17 +19,25 @@ function readSlot(raw) {
     throw Error("A newer version saved this game.");
   if (!Number.isSafeInteger(parsed?.generation) || parsed.generation < 1)
     return null;
-  const data = restored(parsed.data);
-  return data ? { data, generation: parsed.generation } : null;
+  return parsed;
 }
 export async function openJournal(storage) {
   const values = await Promise.all(slots.map((key) => storage.getItem(key)));
-  const best = values
+  const checkpoints = values
     .map(readSlot)
     .filter(Boolean)
-    .sort((a, b) => b.generation - a.generation)[0];
-  let data = best?.data,
-    generation = best?.generation ?? 0;
+    .sort((a, b) => b.generation - a.generation);
+  let data,
+    generation = 0;
+  // Only inspect a backup if the latest snapshot is damaged. An unfamiliar
+  // catalog throws here, before a writer can replace that checkpoint.
+  for (const checkpoint of checkpoints) {
+    data = restored(checkpoint.data);
+    if (data) {
+      generation = checkpoint.generation;
+      break;
+    }
+  }
   if (!data) {
     if (values.some((s) => s !== null))
       throw Error("Couldn’t read either saved copy.");

@@ -432,6 +432,7 @@ function Session({ journal }) {
               back={() => setLesson(lesson - 1)}
               close={() => nav(helpFrom)}
               complete={complete}
+              classic={p.classic}
               haptics={p.haptics}
             />
           )}
