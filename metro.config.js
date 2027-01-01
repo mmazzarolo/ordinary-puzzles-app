@@ -27,4 +27,27 @@ config.transformer.getTransformOptions = async () => ({
   },
 });
 
+if (!config.resolver.assetExts.includes("woff2"))
+  config.resolver.assetExts.push("woff2");
+// The pre-2.0 browser fixtures still exercise the previous app release.
+// Only their dedicated export selects that entry. All normal exports use v2.
+config.resolver.resolveRequest = (context, name, platform) => {
+  if (platform === "web") {
+    if (process.env.WEB_CLASSIC_TEST === "1" && name === "./src/entry") {
+      return context.resolveRequest(context, "./src/entry.js", platform);
+    }
+    if (
+      process.env.ALLOW_FONT_FALLBACK === "1" &&
+      name.startsWith("../../assets/fonts/Averta-") &&
+      name.endsWith(".woff2")
+    ) {
+      return context.resolveRequest(
+        context,
+        "../../assets/fonts/Inter-SemiBold.otf",
+        platform,
+      );
+    }
+  }
+  return context.resolveRequest(context, name, platform);
+};
 module.exports = config;

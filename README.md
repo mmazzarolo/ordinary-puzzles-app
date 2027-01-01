@@ -61,3 +61,24 @@ The font used across the entire app is [Averta](https://www.myfonts.com/fonts/in
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md).  
 Pull requests are welcome. File an issue for ideas, conversation or feedback.
+
+## Web game
+
+Expo resolves `src/entry.web.js` to the same 2.0 app and board used on iOS
+and Android. Platform files under `src/v2` handle browser input, audio,
+sharing, navigation and storage. The website hosts the export at `/play/`.
+
+Install the locked dependencies with `pnpm install --frozen-lockfile`. Set
+`ORDINARY_PUZZLES_WEB_FONTS` to the website's `ordinary-puzzles-app-fonts`
+directory. For behavioral tests only, set `ALLOW_FONT_FALLBACK=1` instead.
+
+- `pnpm web` starts the development server.
+- `pnpm run export:web:play` produces the static game in `dist-web/`.
+- `pnpm run e2e:install-browsers` installs the browser engines.
+- `pnpm run e2e:game` tests the real web export in Chromium, Firefox and WebKit.
+- `pnpm run e2e` also exercises the original classic player fixtures to protect upgrade compatibility.
+
+Use `node scripts/test-web-game.mjs https://preview-host.example/` for a
+hosted build. Set `WITH_SITE=1` for the integrated shared puzzle pages and
+`BROWSER` to select a browser. The service worker stages updates until all
+old tabs close. Saves stay on the browser origin.

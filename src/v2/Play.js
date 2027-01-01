@@ -179,7 +179,18 @@ function Reveal({ b, art, s, w, h, children }) {
 }
 
 export function Play({ data, outcome, dispatch, start, go, help, blocked }) {
-  const { c, compact, pad, wide, reduce, reader, height, click } = useKit();
+  const {
+    c,
+    compact,
+    pad,
+    wide,
+    reduce,
+    reader,
+    height,
+    click,
+    landscape,
+    width,
+  } = useKit();
   const d = outcome || data.draft;
   const b = useMemo(() => decode(byId[d.id]), [d.id]);
   const [status, report] = useState("");
@@ -295,10 +306,10 @@ export function Play({ data, outcome, dispatch, start, go, help, blocked }) {
       <View style={{ flex: 1, alignSelf: "stretch" }}>{board}</View>
       <View
         style={{
-          width: widthForRail(pad),
+          width: landscape ? Math.min(width * 0.42, 336) : widthForRail(pad),
           ...spread,
           flexDirection: "column",
-          height: "80%",
+          height: landscape ? Math.min(390, height * 0.83) : "80%",
           alignItems: "stretch",
         }}
       >
@@ -324,7 +335,7 @@ export function Play({ data, outcome, dispatch, start, go, help, blocked }) {
 const widthForRail = (pad) => Math.max(229, pad * 4.6);
 
 export function Practice({ index, next, back, close, complete, haptics }) {
-  const { c, pad, compact, reader, click } = useKit();
+  const { c, pad, compact, reader, click, landscape, width, height } = useKit();
   const last = index === lessons.length - 1;
   const item = lessons[index],
     b = item.b;
@@ -365,8 +376,10 @@ export function Practice({ index, next, back, close, complete, haptics }) {
           : "Solved. Next lesson available.",
       );
   }, [reader, done, last]);
-  return (
-    <View style={{ flex: 1, paddingHorizontal: pad }}>
+  const short = landscape && height < 500;
+  const intro = (
+    <>
+      {" "}
       <View style={spread}>
         <Back go={close} close />
         <View style={{ ...row, gap: 7 }}>
@@ -387,30 +400,40 @@ export function Practice({ index, next, back, close, complete, haptics }) {
         testID="lesson-title"
         accessibilityLabel={title.replaceAll("\u00a0", " ")}
         accessibilityRole="header"
-        style={{ marginTop: compact ? 10 : 24 }}
-        size={compact ? 23 : 28}
+        style={{ marginTop: short ? 4 : compact ? 10 : 24 }}
+        size={short ? 20 : compact ? 23 : 28}
       >
         {title}
       </T>
       <T
         weight="Semibold"
-        size={compact ? 17 : 19}
-        style={{ lineHeight: compact ? 23 : 27, marginTop: 12 }}
+        size={short ? 15 : compact ? 17 : 19}
+        style={{
+          lineHeight: short ? 19 : compact ? 23 : 27,
+          marginTop: short ? 6 : 12,
+        }}
       >
         {copy}
       </T>
-      <Fit style={{ marginVertical: 10 }}>
-        {(w, h) => (
-          <Board
-            s={Math.min((w - 2) / b.w, (h - 2) / b.h, 100)}
-            draft={d}
-            disabled={done}
-            classic={false}
-            {...{ b, c, commit, report, haptics, reader, undo }}
-          />
-        )}
-      </Fit>
-      <View style={{ minHeight: compact ? 58 : 86, ...center }}>
+    </>
+  );
+  const board = (
+    <Fit style={{ marginVertical: 10 }}>
+      {(w, h) => (
+        <Board
+          s={Math.min((w - 2) / b.w, (h - 2) / b.h, 100)}
+          draft={d}
+          disabled={done}
+          classic={false}
+          {...{ b, c, commit, report, haptics, reader, undo }}
+        />
+      )}
+    </Fit>
+  );
+  const controls = (
+    <>
+      {" "}
+      <View style={{ minHeight: short ? 44 : compact ? 58 : 86, ...center }}>
         {!done && <Readout {...{ b, d, status, commit }} hint={item.hint} />}
       </View>
       <View style={spread}>
@@ -426,6 +449,36 @@ export function Practice({ index, next, back, close, complete, haptics }) {
           {last ? "done" : "next"}
         </Link>
       </View>
+    </>
+  );
+  if (landscape)
+    return (
+      <View
+        style={{
+          flex: 1,
+          ...row,
+          paddingHorizontal: short ? 14 : pad,
+          gap: short ? 18 : 40,
+        }}
+      >
+        <View style={{ flex: 1, alignSelf: "stretch" }}>{board}</View>
+        <View
+          style={{
+            width: Math.min(width * 0.48, 405),
+            justifyContent: "space-between",
+            height: short ? "100%" : "80%",
+          }}
+        >
+          <View>{intro}</View>
+          <View>{controls}</View>
+        </View>
+      </View>
+    );
+  return (
+    <View style={{ flex: 1, paddingHorizontal: pad }}>
+      {intro}
+      {board}
+      {controls}
     </View>
   );
 }

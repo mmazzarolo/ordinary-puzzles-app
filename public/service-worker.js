@@ -2,6 +2,7 @@ const CACHE_PREFIX = "ordinary-puzzles-app-";
 const CACHE_VERSION = /* __CACHE_VERSION__ */ "development";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const LEGACY_CACHE_NAMES = new Set(["ordinary-puzzles-v1"]);
+const MUSIC = /* __MUSIC__ */ [];
 const PRECACHE_URLS = /* __PRECACHE_MANIFEST__ */ [];
 
 self.addEventListener("install", (event) => {
@@ -47,9 +48,7 @@ self.addEventListener("fetch", (event) => {
 
 async function cachedAppShell() {
   const cache = await caches.open(CACHE_NAME);
-  const response =
-    (await cache.match(new URL("./index.html", self.registration.scope))) ||
-    (await cache.match(self.registration.scope));
+  const response = await cache.match(self.registration.scope);
   return response || Response.error();
 }
 
@@ -65,7 +64,7 @@ async function cacheFirst(request) {
     })
     .catch(() => undefined);
 
-  return (await fetched) || Response.error();
+  return (await fetched) || new Response(null, { status: 503 });
 }
 
 async function cacheSuccessfulResponse(cache, request, response) {
@@ -78,6 +77,22 @@ async function cacheSuccessfulResponse(cache, request, response) {
 }
 
 self.addEventListener("message", (event) => {
+  if (event.data === "save-music") {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        for (const path of MUSIC) {
+          const url = new URL(path, self.registration.scope);
+          if (await cache.match(url)) continue;
+          try {
+            await cache.add(url);
+          } catch {
+            break;
+          }
+        }
+      })(),
+    );
+  }
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }

@@ -20,6 +20,8 @@ const MIME_TYPES = new Map([
   [".otf", "font/otf"],
   [".png", "image/png"],
   [".wav", "audio/wav"],
+  [".woff2", "font/woff2"],
+  [".mp3", "audio/mpeg"],
 ]);
 
 function normalizePublicPath(value) {

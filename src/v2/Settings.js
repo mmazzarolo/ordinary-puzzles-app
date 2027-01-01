@@ -28,6 +28,7 @@ import {
   row,
   center,
 } from "./ui";
+import { hasHaptics } from "./browser";
 import { SharePuzzle } from "./SharePuzzle";
 
 function Option({ children, divider = false }) {
@@ -274,13 +275,15 @@ export function Settings({ data, go, change, learn, sheet }) {
               )
             }
           />
-          <Switch
-            divider
-            name="haptics"
-            id="haptics"
-            value={p.haptics}
-            set={(haptics) => change({ haptics })}
-          />
+          {hasHaptics && (
+            <Switch
+              divider
+              name="haptics"
+              id="haptics"
+              value={p.haptics}
+              set={(haptics) => change({ haptics })}
+            />
+          )}
           <Switch
             divider
             name="reduce motion"
@@ -379,6 +382,7 @@ export function Sheet({ kind, data, dismiss, replace, learn }) {
   };
   const cancel = leave(dismiss);
   const title = {
+    missing: "puzzle unavailable",
     rules: "how to play",
     points: "your score",
     about: "about",
@@ -465,6 +469,7 @@ export function Sheet({ kind, data, dismiss, replace, learn }) {
             bounces={false}
             contentContainerStyle={{ paddingBottom: 6 }}
           >
+            {kind === "missing" && body("Check the puzzle link and try again.")}
             {kind === "replace" && (
               <>
                 {body(
@@ -494,7 +499,9 @@ export function Sheet({ kind, data, dismiss, replace, learn }) {
                 {body(
                   p.classic
                     ? "If you change your mind, tap the number to erase its line or hold undo to go back several moves."
-                    : "You can also tap the number and then the square where you want the line to end. To erase it, tap the number twice.",
+                    : Platform.OS === "web"
+                      ? "You can also tap a number and then the square where you want the line to end. To erase it, tap the number."
+                      : "You can also tap the number and then the square where you want the line to end. To erase it, tap the number twice.",
                 )}
                 <Link
                   id="practice"

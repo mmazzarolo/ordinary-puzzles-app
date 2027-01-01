@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const outputDir = path.resolve(process.env.WEB_OUTPUT_DIR || "dist-web");
@@ -61,10 +61,22 @@ await Promise.all(
   }),
 );
 
+// Metro exports only the @3x image when the source has no other scale.
+// React Native Web also requests the unsuffixed URL on standard displays.
+for (const image of await findFiles(outputDir, ".png")) {
+  if (/duck-rabbit\.[0-9a-f]+@3x\.png$/.test(image))
+    await copyFile(image, image.replace("@3x.png", ".png"));
+}
+
 const serviceWorkerPath = path.join(outputDir, "service-worker.js");
 const serviceWorkerSource = await readFile(serviceWorkerPath, "utf8");
 const precachePaths = (await listFiles(outputDir))
-  .filter((filePath) => filePath !== serviceWorkerPath)
+  .filter(
+    (filePath) =>
+      filePath !== serviceWorkerPath &&
+      filePath !== indexPath &&
+      !filePath.endsWith("electron.js"),
+  )
   .map(
     (filePath) =>
       `./${path.relative(outputDir, filePath).split(path.sep).join("/")}`,
@@ -90,9 +102,19 @@ if (versionedServiceWorker === serviceWorkerSource) {
 }
 const patchedServiceWorker = versionedServiceWorker.replace(
   "/* __PRECACHE_MANIFEST__ */ []",
-  JSON.stringify(precachePaths, null, 2),
+  JSON.stringify(
+    precachePaths.filter((path) => !path.endsWith(".mp3")),
+    null,
+    2,
+  ),
 );
 if (patchedServiceWorker === versionedServiceWorker) {
   throw new Error("Unable to inject the service-worker precache manifest");
 }
-await writeFile(serviceWorkerPath, patchedServiceWorker);
+await writeFile(
+  serviceWorkerPath,
+  patchedServiceWorker.replace(
+    "/* __MUSIC__ */ []",
+    JSON.stringify(precachePaths.filter((path) => path.endsWith(".mp3"))),
+  ),
+);

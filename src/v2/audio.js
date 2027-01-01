@@ -1,4 +1,4 @@
-import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
+import { createAudioPlayer, setAudioModeAsync } from "./player";
 import { createMusic } from "./music";
 
 const effects = {

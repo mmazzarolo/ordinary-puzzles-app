@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Platform,
   StyleSheet,
   View,
   Text,
   Pressable,
   AccessibilityInfo,
 } from "react-native";
-import { requireNativeView } from "expo";
+import PulseView from "./PulseView";
+import { lift } from "./input";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  createAnimatedComponent,
   useAnimatedStyle,
   useAnimatedReaction,
   useSharedValue,
@@ -17,10 +18,9 @@ import Animated, {
   useAnimatedProps,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import { at, box, start, update, lift, solved } from "./rules";
+import { at, box, start, update, solved } from "./rules";
 import { digitStyle, useKit } from "./ui";
 
-const PulseView = createAnimatedComponent(requireNativeView("BoardLab"));
 const abs = { position: "absolute" };
 
 function place(p, w, s) {
@@ -417,7 +417,7 @@ export default function Board({
   function onKey(e) {
     if (disabled) return;
     const key = e.nativeEvent.key;
-    let i = cursor ?? b.lines[0].i;
+    let i = e.nativeEvent.cell ?? cursor ?? b.lines[0].i;
     if (key === "escape") {
       scheduleOnUI(cancel);
       setCursor(null);
@@ -439,6 +439,7 @@ export default function Board({
     if (key === "up" && i >= w) i -= w;
     if (key === "down" && i < w * (h - 1)) i += w;
     setCursor(i);
+    return i;
   }
   return (
     <GestureDetector gesture={gesture}>
@@ -453,6 +454,16 @@ export default function Board({
           pointerEvents="none"
           keyInput={!disabled && !reader}
           onBoardKey={onKey}
+          {...(Platform.OS === "web" && {
+            web: {
+              token,
+              choose,
+              cancel,
+              cursor,
+              board: b,
+              describe: (i) => cellDescription(i, b, paths),
+            },
+          })}
         />
         <View
           pointerEvents="none"
