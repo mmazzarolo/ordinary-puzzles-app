@@ -85,6 +85,8 @@ const precachePaths = (await listFiles(outputDir))
 precachePaths.unshift("./");
 
 const cacheVersionHash = createHash("sha256");
+// A worker-only release must stage its own cache while old tabs remain open.
+cacheVersionHash.update(serviceWorkerSource);
 for (const filePath of (await listFiles(outputDir))
   .filter((filePath) => filePath !== serviceWorkerPath)
   .sort()) {
@@ -111,10 +113,11 @@ const patchedServiceWorker = versionedServiceWorker.replace(
 if (patchedServiceWorker === versionedServiceWorker) {
   throw new Error("Unable to inject the service-worker precache manifest");
 }
-await writeFile(
-  serviceWorkerPath,
-  patchedServiceWorker.replace(
-    "/* __MUSIC__ */ []",
-    JSON.stringify(precachePaths.filter((path) => path.endsWith(".mp3"))),
-  ),
+const withMusic = patchedServiceWorker.replace(
+  "/* __MUSIC__ */ []",
+  JSON.stringify(precachePaths.filter((path) => path.endsWith(".mp3"))),
 );
+if (withMusic === patchedServiceWorker) {
+  throw new Error("Unable to inject the service-worker music manifest");
+}
+await writeFile(serviceWorkerPath, withMusic);
