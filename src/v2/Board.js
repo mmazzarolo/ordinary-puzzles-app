@@ -19,6 +19,7 @@ import Animated, {
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { at, box, start, update, lift, solved } from "./rules";
 import { digitStyle, useKit } from "./ui";
+import { needsSync } from "./boardSync";
 
 const PulseView = createAnimatedComponent(requireNativeView("BoardLab"));
 const abs = { position: "absolute" };
@@ -223,13 +224,13 @@ export default function Board({
   undo,
 }) {
   const { w, h, raw } = b,
-    { paths, revision } = draft;
+    { paths, revision, epoch } = draft;
   const { click } = useKit();
   const token = useSharedValue(0);
   const feedback = useAnimatedProps(() => ({ feedbackToken: token.value }));
   const selected = useSharedValue(null),
     active = useSharedValue(null);
-  const local = useSharedValue({ paths, revision });
+  const local = useSharedValue({ paths, revision, epoch });
   const blocked = useSharedValue(false);
   const locked = useDerivedValue(
     () => disabled || solved(b, local.value.paths),
@@ -243,13 +244,13 @@ export default function Board({
     return map;
   });
   useEffect(() => {
-    if (revision > local.value.revision) {
+    if (needsSync(local.value, revision, epoch)) {
       selected.value = null;
       active.value = null;
       blocked.value = false;
-      local.value = { paths, revision };
+      local.value = { paths, revision, epoch };
     }
-  }, [paths, revision, selected, active, blocked, local]);
+  }, [paths, revision, epoch, selected, active, blocked, local]);
   useAnimatedReaction(
     () => {
       const g = hot.value;
@@ -329,8 +330,9 @@ export default function Board({
         local.value = {
           paths: { ...state.paths, [edit.o]: edit.path },
           revision: rev,
+          epoch: state.epoch,
         };
-        scheduleOnRN(commit, { ...edit, revision: rev });
+        scheduleOnRN(commit, { ...edit, revision: rev, epoch: state.epoch });
       } else if (result.selected && !result.invalid) {
         scheduleOnRN(click, false);
       }

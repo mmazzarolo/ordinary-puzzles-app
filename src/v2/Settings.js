@@ -340,7 +340,7 @@ const sheetShadow =
     : { boxShadow: "0 -4px 18px rgba(3, 7, 25, 0.21)" };
 
 export function Sheet({ kind, data, dismiss, replace, learn }) {
-  const { c, reduce, pad, height, insets, compact } = useKit();
+  const { c, reduce, pad, height, insets, compact, reader } = useKit();
   const [progress] = useState(() => new Animated.Value(reduce ? 1 : 0));
   const [travel, setTravel] = useState(0);
   const closing = useRef(false);
@@ -486,15 +486,19 @@ export function Sheet({ kind, data, dismiss, replace, learn }) {
             {kind === "rules" && (
               <>
                 {body(
-                  "To create a line, drag a number horizontally or vertically. If you start from a 4, your line must cover four squares, including the 4 itself.",
+                  reader
+                    ? "To create a line, choose a number and then a square in the same row or column. A line from a 4 must cover four squares, including the 4 itself."
+                    : "To create a line, drag a number horizontally or vertically. If you start from a 4, your line must cover four squares, including the 4 itself.",
                 )}
                 {body(
                   "You can extend a line on both sides of its number, but lines can’t overlap. Every dot must be covered by a line, while empty squares can be left as they are.",
                 )}
                 {body(
-                  p.classic
-                    ? "If you change your mind, tap the number to erase its line or hold undo to go back several moves."
-                    : "You can also tap the number and then the square where you want the line to end. To erase it, tap the number twice.",
+                  reader
+                    ? "To erase a line, choose its number twice. You can also choose undo to go back one move."
+                    : p.classic
+                      ? "If you change your mind, tap the number to erase its line or hold undo to go back several moves."
+                      : "You can also tap the number and then the square where you want the line to end. To erase it, tap the number twice.",
                 )}
                 <Link
                   id="practice"
@@ -533,10 +537,7 @@ export function Sheet({ kind, data, dismiss, replace, learn }) {
                       /\B(?=(\d{3})+(?!\d))/g,
                       ",",
                     ) +
-                    " points in the old version of Ordinary Puzzles." +
-                    (data.previous === 10450
-                      ? " You finished all 297 original puzzles."
-                      : ""),
+                    " points in the old version of Ordinary Puzzles.",
                 )}
                 {body(
                   "We’ve kept your solved puzzles. Instead of adding up points, we now count how many different puzzles you’ve solved in each size.",

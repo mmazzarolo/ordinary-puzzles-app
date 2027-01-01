@@ -29,13 +29,15 @@ export function fresh(b) {
     ms: 0,
     resumed: false,
     revision: 0,
+    epoch: 0,
   };
 }
 
 export function edit(b, draft, change) {
   const { o, path, revision } = change;
   if (
-    (revision !== undefined && revision !== draft.revision + 1) ||
+    (revision !== undefined &&
+      (revision !== draft.revision + 1 || change.epoch !== draft.epoch)) ||
     !legal(b, draft.paths, o, path)
   )
     return draft;
@@ -45,6 +47,9 @@ export function edit(b, draft, change) {
     ...draft,
     paths: { ...draft.paths, [o]: path },
     revision: draft.revision + 1,
+    // Direct edits (erase/keyboard) and Undo invalidate every prediction
+    // still travelling from the UI thread, even one with the next revision.
+    epoch: revision === undefined ? draft.epoch + 1 : draft.epoch,
     history: [...draft.history.slice(-499), { o, before, after: path }],
     moves: draft.moves + 1,
     removals: draft.removals + Number(before.length > 1 && path.length === 1),
@@ -58,6 +63,7 @@ export function rewind(d) {
         paths: { ...d.paths, [last.o]: last.before },
         history: d.history.slice(0, -1),
         revision: d.revision + 1,
+        epoch: d.epoch + 1,
       }
     : d;
 }
@@ -143,6 +149,9 @@ export function importDraft(saved, solves) {
         p = list(l?.cells);
       if (d.paths[o]?.length === 1 && legal(b, d.paths, o, p)) d.paths[o] = p;
     }
+  // Only the progress document can establish completion. A finished
+  // snapshot would otherwise open a locked board with no result screen.
+  if (solved(b, d.paths)) return null;
   if (Array.isArray(saved.history)) {
     const h = saved.history.slice(-500).map((l) => ({
       o: index(l?.lineId),
@@ -184,7 +193,8 @@ export function hasImportedScore({ previous }) {
 
 export function migrate(stored, legacyPlayed, legacyCompleted, board) {
   const puzzleIds = {
-    tutorial: [],
+    // The old final message saved index zero in 1.4 and its ID in 1.5.
+    tutorial: ["c59272a8a41f"],
     ...Object.fromEntries(
       tiers.map((t) => [t, getPackRecords(t).map((r) => r.id)]),
     ),
@@ -219,14 +229,14 @@ export function migrate(stored, legacyPlayed, legacyCompleted, board) {
     ids,
     played,
     recent,
-    solves: data.solves,
+    solves: data.solves.filter((event) => known(event.id)),
     prints: {},
     previous: ids.length
       ? ids.reduce((sum, id) => sum + byId[id].points, 0)
       : null,
     draft,
     lessons: 0,
-    tutorialComplete: false,
+    tutorialComplete: data.completed.tutorial.length > 0,
     prefs: {
       ...preferences,
       classic: returning,
@@ -254,8 +264,16 @@ function validPrint(id, code) {
   return solved(board, paths);
 }
 
-// Fail closed for unknown puzzle identities. A damaged optional detail
-// should not cost the player the moves in their most recent checkpoint.
+// Catalog additions can use the current save schema. Treat an unfamiliar
+// puzzle ID as a downgrade, never as permission to overwrite that slot
+// with an older checkpoint. Malformed fields still use ordinary recovery.
+function readableId(id) {
+  if (known(id)) return true;
+  if (typeof id === "string" && /^[0-9a-f]{12}$/i.test(id))
+    throw Error("A newer puzzle catalog saved this game.");
+  return false;
+}
+
 export function restored(state) {
   if (
     !state ||
@@ -274,19 +292,19 @@ export function restored(state) {
     return null;
   if (
     ![state.ids, state.played, state.recent].every(
-      (ids) => Array.isArray(ids) && ids.every(known),
+      (ids) => Array.isArray(ids) && ids.every(readableId),
     )
   )
     return null;
   const prints = {};
   for (const [id, code] of Object.entries(state.prints)) {
-    if (!known(id)) return null;
+    if (!readableId(id)) return null;
     if (validPrint(id, code)) prints[id] = code;
   }
   const solves = state.solves
     .filter(
       (event) =>
-        known(event?.id) &&
+        readableId(event?.id) &&
         Number.isFinite(event.at) &&
         ["moves", "ms", "removals"].every(
           (key) => event[key] == null || Number.isFinite(event[key]),
@@ -294,37 +312,41 @@ export function restored(state) {
     )
     .slice(-5000);
   const ids = new Set();
+  const recovered = [];
   function recover(d) {
-    if (!d || ids.has(d.id)) return null;
-    ids.add(d.id);
-    if (!known(d.id) || !d.paths) return null;
+    if (!d || !readableId(d.id) || !d.paths) return false;
     const b = decode(byId[d.id]),
       paths = initial(b);
     for (const { i } of b.lines) {
-      if (!legal(b, paths, i, d.paths[i])) return null;
+      if (!legal(b, paths, i, d.paths[i])) return false;
       paths[i] = d.paths[i];
     }
+    if (solved(b, paths)) return true;
+    if (ids.has(d.id)) return false;
+    ids.add(d.id);
     const history =
       Array.isArray(d.history) && validUndo(b, paths, d.history)
         ? d.history.slice(-500)
         : [];
-    return {
+    recovered.push({
       ...d,
       paths,
       history,
       revision: 0,
+      epoch: 0,
       resumed: true,
       ms: count(d.ms),
       moves: count(d.moves),
       removals: count(d.removals),
-    };
+    });
+    return true;
   }
-  const draft = state.draft ? recover(state.draft) : null;
-  if (state.draft && !draft) return null;
+  // Keep the stack in resume order. If a solved draft was left behind,
+  // resume the last valid parked board just as finish() would.
   const paused = state.paused ?? [];
-  if (!Array.isArray(paused)) return null;
-  const recovered = paused.map(recover);
-  if (recovered.includes(null)) return null;
+  if (!Array.isArray(paused) || !paused.every(recover)) return null;
+  if (state.draft && !recover(state.draft)) return null;
+  const draft = recovered.pop() ?? null;
   const prefs = { ...state.prefs };
   if (!Number.isInteger(prefs.volume) || prefs.volume < 0 || prefs.volume > 5)
     prefs.volume = 0;

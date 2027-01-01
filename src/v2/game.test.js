@@ -83,6 +83,24 @@ test("all 297 originals keep indices, scores, names and availability", () => {
     ),
   );
 });
+
+test("the legacy tutorial marker carries over without earning points or a solve", () => {
+  const firstLesson = require("../op-core/puzzles.json").tutorial[0].id;
+  for (const state of [
+    migrate(null, null, { tutorial: [0] }),
+    migrate({ version: 4, completed: { tutorial: [firstLesson] } }),
+  ]) {
+    expect(restored(state).tutorialComplete).toBe(true);
+    expect(state.ids).toEqual([]);
+    expect(state.solves).toEqual([]);
+    expect(hasImportedScore(state)).toBe(false);
+  }
+  expect(migrate(null, { tutorial: [0] }).tutorialComplete).toBe(false);
+  expect(migrate(null, null, { tutorial: [88] }).tutorialComplete).toBe(false);
+  expect(
+    migrate({ version: 4 }, null, { tutorial: [0] }).tutorialComplete,
+  ).toBe(false);
+});
 test("Cobalt is the starting palette and saved 2.0 choices survive relaunch", () => {
   expect(blank.prefs).toMatchObject({ palette: "cobalt", classic: false });
   for (const palette of ["ordinary", "poppy", "grove", "cobalt"]) {
@@ -263,6 +281,80 @@ test("a torn latest save recovers from its predecessor, legacy keys stay byte id
   device.values[slots[0]] = "{";
   expect((await openJournal(device)).data.draft.paths[1]).toEqual([0, 1]);
   expect(device.values).toMatchObject(original);
+});
+
+test("a completed legacy board is not resumed or counted as a new solve", () => {
+  const cell = (i) => Math.floor(i / b.w) + ":" + (i % b.w);
+  const state = migrate(
+    null,
+    null,
+    { medium: [0] },
+    {
+      ...legacy,
+      lines: b.lines.map(({ i, cells }) => ({
+        origin: cell(i),
+        cells: cells.map(cell),
+      })),
+    },
+  );
+  expect(state.draft).toBeNull();
+  expect(state.ids).toEqual([getPackRecords("medium")[0].id]);
+  expect(state.solves).toEqual([]);
+});
+
+test("completed snapshots leave valid progress and the other interrupted boards intact", async () => {
+  const active = draw(b, fresh(b), 1, 3);
+  const other = decode(records[1]);
+  const parked = fresh(other);
+  const complete = solve(decode(records[2]));
+  const state = finish(blank, b, solve(b), 100);
+  const load = async (draft, paused) => {
+    const saved = { ...state, draft, paused };
+    const j = await openJournal(
+      memory({
+        [slots[0]]: JSON.stringify({ generation: 2, data: saved }),
+        [slots[1]]: JSON.stringify({ generation: 1, data: blank }),
+      }),
+    );
+    expect(j.data.ids).toEqual(state.ids);
+    expect(j.data.solves).toEqual(state.solves);
+    expect(j.data.prints).toEqual(state.prints);
+    return j.data;
+  };
+  expect((await load(complete, [])).draft).toBeNull();
+  for (const restored of [
+    await load(complete, [parked, active]),
+    await load(active, [complete, parked]),
+  ]) {
+    expect(restored.draft.id).toBe(active.id);
+    expect(restored.draft.paths).toEqual(active.paths);
+    expect(rewind(restored.draft).paths).toEqual(fresh(b).paths);
+    expect(restored.paused.map((p) => p.id)).toEqual([parked.id]);
+  }
+});
+
+test("a newer catalog cannot be overwritten by falling back to an older checkpoint", async () => {
+  const id = "deadbeef0113";
+  expect(byId[id]).toBeUndefined();
+  const previous = JSON.stringify({ generation: 1, data: blank });
+  for (const value of [
+    { ids: [b.id, id] },
+    { played: [id] },
+    { recent: [id] },
+    { prints: { [id]: "123" } },
+    { solves: [{ id, at: 2 }] },
+    { draft: { ...fresh(b), id } },
+    { paused: [{ ...fresh(b), id }] },
+  ]) {
+    const newest = JSON.stringify({
+      generation: 2,
+      data: { ...blank, ...value },
+    });
+    const original = { [slots[0]]: newest, [slots[1]]: previous };
+    const device = memory({ ...original });
+    await expect(openJournal(device)).rejects.toThrow(/newer/i);
+    expect(device.values).toEqual(original);
+  }
 });
 test("failed, newer and malformed reads cannot initialize a destructive writer", async () => {
   for (const raw of ["{", JSON.stringify({ version: 10 })]) {

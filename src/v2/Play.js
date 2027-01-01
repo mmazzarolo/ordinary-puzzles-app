@@ -6,7 +6,14 @@ import React, {
   useCallback,
 } from "react";
 import { Animated, View, Easing, AccessibilityInfo } from "react-native";
-import { byId, decode, deal, lessons, farewell } from "./catalog";
+import {
+  byId,
+  decode,
+  deal,
+  lessons,
+  farewell,
+  practiceInstructions,
+} from "./catalog";
 import { edit, fresh, rewind } from "./game";
 import { solved } from "./rules";
 import { moveCue } from "./audio";
@@ -184,7 +191,10 @@ export function Play({ data, outcome, dispatch, start, go, help, blocked }) {
   const b = useMemo(() => decode(byId[d.id]), [d.id]);
   const [status, report] = useState("");
   const win = !!outcome;
-  const [ready, setReady] = useState(false);
+  // A link to the puzzle just solved can start a replay under the same ID.
+  // The buttons belong to a specific solve, not the puzzle as a whole.
+  const [revealed, reveal] = useState(null);
+  const ready = win && revealed === outcome;
   const commit = useCallback((change) => dispatch(b, change), [dispatch, b]);
   const undo = useCallback(
     (repeating = false) => {
@@ -196,16 +206,17 @@ export function Play({ data, outcome, dispatch, start, go, help, blocked }) {
   );
   const art = useMemo(() => (win ? printed(data, b.id) : null), [win, b, data]);
   useEffect(() => {
-    if (!win) return;
+    if (!outcome) return;
     const timer = setTimeout(
       () => {
-        setReady(true);
+        reveal(outcome);
+        report("");
         AccessibilityInfo.announceForAccessibility(b.name + " solved");
       },
       reduce ? 0 : 995,
     );
     return () => clearTimeout(timer);
-  }, [win, reduce, b]);
+  }, [outcome, reduce, b]);
   const n = win ? data.ids.filter((id) => byId[id].tier === b.tier).length : 0;
   const smallPad = compact ? 15 : Math.min(pad, 24);
   const first = !data.ids.length && !d.moves;
@@ -221,7 +232,7 @@ export function Play({ data, outcome, dispatch, start, go, help, blocked }) {
             draft={d}
             disabled={win || blocked}
             haptics={data.prefs.haptics}
-            classic={data.prefs.classic}
+            classic={data.prefs.classic && !reader}
           />
         );
         return win ? <Reveal {...{ b, art, s, w, h }}>{grid}</Reveal> : grid;
@@ -276,9 +287,11 @@ export function Play({ data, outcome, dispatch, start, go, help, blocked }) {
         {...{ b, d, status, commit }}
         hint={
           first
-            ? data.prefs.classic
-              ? "Drag from a number to begin."
-              : "Drag, or tap a number and then an end."
+            ? reader
+              ? "Choose a number, then an endpoint."
+              : data.prefs.classic
+                ? "Drag from a number to begin."
+                : "Drag, or tap a number and then an end."
             : ""
         }
       />
@@ -323,11 +336,18 @@ export function Play({ data, outcome, dispatch, start, go, help, blocked }) {
 }
 const widthForRail = (pad) => Math.max(229, pad * 4.6);
 
-export function Practice({ index, next, back, close, complete, haptics }) {
+export function Practice({
+  index,
+  next,
+  back,
+  close,
+  complete,
+  haptics,
+  classic,
+}) {
   const { c, pad, compact, reader, click } = useKit();
   const last = index === lessons.length - 1;
-  const item = lessons[index],
-    b = item.b;
+  const b = lessons[index].b;
   const [status, report] = useState("");
   const [d, setDraft] = useState(() => fresh(b));
   const ref = useRef(d);
@@ -356,7 +376,8 @@ export function Practice({ index, next, back, close, complete, haptics }) {
     },
     [click],
   );
-  const { title, copy } = last && done ? farewell : item;
+  const { title, copy, hint } =
+    last && done ? farewell : practiceInstructions(index, classic, reader);
   useEffect(() => {
     if (reader && done)
       AccessibilityInfo.announceForAccessibility(
@@ -405,13 +426,13 @@ export function Practice({ index, next, back, close, complete, haptics }) {
             s={Math.min((w - 2) / b.w, (h - 2) / b.h, 100)}
             draft={d}
             disabled={done}
-            classic={false}
+            classic={classic && !reader}
             {...{ b, c, commit, report, haptics, reader, undo }}
           />
         )}
       </Fit>
       <View style={{ minHeight: compact ? 58 : 86, ...center }}>
-        {!done && <Readout {...{ b, d, status, commit }} hint={item.hint} />}
+        {!done && <Readout {...{ b, d, status, commit, hint }} />}
       </View>
       <View style={spread}>
         {index > 0 ? <Back go={back} /> : <View />}

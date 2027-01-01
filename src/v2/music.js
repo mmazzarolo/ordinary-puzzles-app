@@ -49,6 +49,18 @@ export function createMusic({ lastTrack, onTrack = () => {} } = {}) {
     console.warn("Music unavailable", error);
   }
 
+  function shouldPause() {
+    return !gain || phase === "rest" || phase === "rewinding";
+  }
+
+  function silence() {
+    if (!player) return;
+    // Expo can resume a player independently after an interruption. Zero
+    // the native gain before pausing so even that first frame stays silent.
+    player.volume = 0;
+    player.pause();
+  }
+
   function applyGain() {
     const envelope =
       phase === "out"
@@ -92,8 +104,10 @@ export function createMusic({ lastTrack, onTrack = () => {} } = {}) {
     });
     player = current;
     subscription = current.addListener("playbackStatusUpdate", (status) => {
-      if (current !== player || !status.didJustFinish) return;
+      if (current !== player) return;
       try {
+        if (status.playing && shouldPause()) current.pause();
+        if (!status.didJustFinish) return;
         if (phase === "out") {
           if (gain) begin(true);
           else left = 0;
@@ -106,6 +120,7 @@ export function createMusic({ lastTrack, onTrack = () => {} } = {}) {
         else {
           phase = "rest";
           left = REST;
+          silence();
           schedule();
         }
       } catch (error) {
@@ -126,7 +141,7 @@ export function createMusic({ lastTrack, onTrack = () => {} } = {}) {
     phase = "rewinding";
     try {
       // Android can otherwise resume on its own when seeking from the end.
-      current.pause();
+      silence();
       await current.seekTo(0, 0, 0);
       if (current !== player) return;
       phase = passes > 1 ? "in" : "playing";
@@ -146,11 +161,13 @@ export function createMusic({ lastTrack, onTrack = () => {} } = {}) {
       if (timer !== undefined)
         left = Math.max(0, left - (performance.now() - since));
       cancel();
-      player?.pause();
+      silence();
     } else if (!player) begin(false);
     else {
-      applyGain();
-      if (wasMuted && phase !== "rest" && phase !== "rewinding") player.play();
+      if (!shouldPause()) {
+        applyGain();
+        if (wasMuted) player.play();
+      }
       schedule();
     }
   }
