@@ -40,7 +40,7 @@ test("leaves unlisted same-origin resources out of the offline cache", async ({
   await waitForHome(page);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const result = await page.evaluate(async () => {
-    const url = "/play/index.css?unlisted=1";
+    const url = "/play/game.css?unlisted=1";
     const response = await fetch(url);
     await response.text();
     return [response.status, Boolean(await caches.match(url))];
