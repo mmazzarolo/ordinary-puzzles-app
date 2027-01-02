@@ -6,6 +6,9 @@ const CACHE_PREFIX =
   PATH === "/play/" ? "ordinary-puzzles-app-" : `ordinary-puzzles:${PATH}:`;
 const CACHE_VERSION = /* __CACHE_VERSION__ */ "development";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
+// Workbox stored the classic index and JS under this scope-specific key.
+// Its runtime cache ("public") is shared and must be left alone.
+const CLASSIC_CACHE = `workbox-precache-v2-${SCOPE}`;
 const MUSIC = /* __MUSIC__ */ [];
 const PRECACHE_URLS = /* __PRECACHE_MANIFEST__ */ [];
 const FILES = new Set(
@@ -17,6 +20,15 @@ self.addEventListener("install", (event) => {
 });
 
 async function install() {
+  // Earlier 2.0 builds could leave a dormant Workbox cache behind.
+  // A *waiting* 2.0 worker also has a cache, even on a classic tab.
+  const keys = await caches.keys();
+  const migrateClassic =
+    PATH === "/play/" &&
+    self.registration.active &&
+    keys.includes(CLASSIC_CACHE) &&
+    keys.filter((key) => key.startsWith(CACHE_PREFIX)).length <=
+      (self.registration.waiting ? 1 : 0);
   const cache = await caches.open(CACHE_NAME);
   // Don't mix a stale HTTP-cached index with the new hashed JS bundle.
   await cache.addAll(
@@ -35,6 +47,10 @@ async function install() {
       break; // Music is optional, even when storage is full.
     }
   }
+  // A classic tab never asks a waiting worker to activate. Let the next
+  // navigation use the complete new shell without reloading an open game.
+  // Subsequent updates keep the normal waiting lifecycle.
+  if (migrateClassic) await self.skipWaiting();
 }
 
 self.addEventListener("activate", (event) => {
@@ -47,7 +63,8 @@ self.addEventListener("activate", (event) => {
             .filter(
               (key) =>
                 (key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME) ||
-                (PATH === "/play/" && key === "ordinary-puzzles-v1"),
+                (PATH === "/play/" &&
+                  (key === "ordinary-puzzles-v1" || key === CLASSIC_CACHE)),
             )
             .map((key) => caches.delete(key)),
         ),

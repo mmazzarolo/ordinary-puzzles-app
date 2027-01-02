@@ -8,7 +8,7 @@ import {
   AccessibilityInfo,
 } from "react-native";
 import PulseView from "./PulseView";
-import { lift } from "./input";
+import { at, lift } from "./input";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -18,7 +18,7 @@ import Animated, {
   useAnimatedProps,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import { at, box, start, update, solved } from "./rules";
+import { box, start, update, solved } from "./rules";
 import { digitStyle, useKit } from "./ui";
 import { needsSync } from "./boardSync";
 
